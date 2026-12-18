@@ -1,0 +1,148 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body {
+  font-family: 'Inter', sans-serif;
+  margin: 0;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Leaflet: Tailwind preflight ставит img { max-width:100% } и убивает тайлы.
+   Лечим переопределением внутри контейнера. */
+.leaflet-container img,
+.leaflet-container img.leaflet-tile,
+.leaflet-container .leaflet-marker-icon,
+.leaflet-container .leaflet-marker-shadow {
+  max-width: none !important;
+  max-height: none !important;
+  height: auto;
+}
+/* Эмодзи-маркер на divIcon — без фона */
+.loci-marker {
+  background: transparent !important;
+  border: none !important;
+}
+
+/* ── WelcomePage: мерцание и лёгкий дрейф звёзд ──────────────────────────────
+   Только transform/opacity (GPU, без пересчёта layout). Параметры на каждую
+   звезду задаются через CSS-переменные из компонента. */
+@keyframes star-twinkle {
+  0%, 100% { opacity: var(--tw-min, 0.35); }
+  50%      { opacity: 1; }
+}
+@keyframes star-drift {
+  0%   { transform: translate(0, 0); }
+  50%  { transform: translate(var(--dx, 2px), var(--dy, -2px)); }
+  100% { transform: translate(0, 0); }
+}
+.star {
+  animation:
+    star-twinkle var(--tw-dur, 3s) ease-in-out var(--tw-delay, 0s) infinite,
+    star-drift   var(--dr-dur, 7s) ease-in-out var(--dr-delay, 0s) infinite;
+  will-change: opacity, transform;
+}
+@media (prefers-reduced-motion: reduce) {
+  .star { animation: none; }
+}
+
+/* ── Плитки-кнопки (раздел «Университет»): мелкие иконки внутри мерцают,
+   дрейфуют и слегка пульсируют размером — та же идея, что звёзды на Welcome,
+   только дрейф+масштаб объединены в одну transform-анимацию. */
+@keyframes icon-float {
+  0%, 100% { transform: translate(0, 0) scale(var(--ic-min, 0.85)); }
+  50%      { transform: translate(var(--dx, 3px), var(--dy, -3px)) scale(var(--ic-max, 1.15)); }
+}
+.tile-icon {
+  position: absolute;
+  animation:
+    star-twinkle var(--tw-dur, 3s) ease-in-out var(--tw-delay, 0s) infinite,
+    icon-float   var(--dr-dur, 4s) ease-in-out var(--dr-delay, 0s) infinite;
+  will-change: opacity, transform;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tile-icon { animation: none; }
+}
+
+/* ── Уход с WelcomePage ──────────────────────────────────────────────────────
+   Вход: ночное небо «накрывает» экран (растёт сверху вниз) → дальше на странице
+   входа звёзды идут потоком на зрителя, синее и звёзды расплываются, остаётся
+   экран входа (см. SkyIntro). Регистрация: элементы по очереди отлетают в
+   стороны, экран становится бежевым, текст регистрации всплывает на странице. */
+/* Небо welcome (короткий градиент navy→прозрачный) СНАЧАЛА растягивается вниз,
+   пока не накроет всю страницу (первая половина), а ПОТОМ снизу потихоньку
+   проступает сплошной синий (вторая половина). */
+/* растяжение через scaleY (GPU), не background-size — чтобы без лагов */
+@keyframes wp-grad {
+  0%   { transform: scaleY(1);   opacity: 1; }
+  55%  { transform: scaleY(2.7); opacity: 1; }
+  100% { transform: scaleY(3);   opacity: 0; } /* гаснет, оставляя чистый сплошной */
+}
+@keyframes wp-solid {
+  0%, 45% { opacity: 0; }
+  88%     { opacity: 1; }
+  100%    { opacity: 1; } /* полностью непрозрачно ЗАДОЛГО до навигации — без просвета cream */
+}
+@keyframes wp-starfall {
+  from { transform: translateY(-125vh); }
+  to   { transform: translateY(0); }
+}
+@keyframes wp-fly-left {
+  from { opacity: 1; transform: translateX(0); }
+  to   { opacity: 0; transform: translateX(-135%); }
+}
+@keyframes wp-fly-right {
+  from { opacity: 1; transform: translateX(0); }
+  to   { opacity: 0; transform: translateX(135%); }
+}
+@keyframes wp-fade { to { opacity: 0; } }
+@keyframes wp-cream-in { from { opacity: 0; } to { opacity: 1; } }
+
+.wp-grad      { animation: wp-grad 1.5s cubic-bezier(0.33, 0, 0.2, 1) both; transform-origin: top; will-change: transform, opacity; }
+.wp-solid     { animation: wp-solid 1.5s cubic-bezier(0.4, 0, 0.4, 1) both; will-change: opacity; }
+.wp-starfall  { animation: wp-starfall 1.5s cubic-bezier(0.33, 0, 0.2, 1) both; will-change: transform; }
+.wp-fly-left  { animation: wp-fly-left 0.58s cubic-bezier(0.5, 0, 0.75, 0) both; }
+.wp-fly-right { animation: wp-fly-right 0.58s cubic-bezier(0.5, 0, 0.75, 0) both; }
+.wp-fade      { animation: wp-fade 0.5s ease-out both; }
+.wp-cream-in  { animation: wp-cream-in 0.6s ease-out 0.4s both; }
+.wp-frozen .star { animation: none; } /* не тратить кадры на скрытые под вуалью звёзды */
+
+/* ── SkyIntro (страница входа): приближение звёзд + расплывание ───────────────
+   Оверлей стартует полностью синим (бесшовно после «накрытия») с уже
+   опустившимися звёздами. Звёзды разъезжаются из своих позиций наружу (эффект
+   приближения — БЕЗ центральной точки), затем весь оверлей плавно размывается
+   и гаснет, открывая экран входа. */
+@keyframes sky-intro {
+  0%   { opacity: 1; transform: scale(1); }
+  50%  { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.08); }
+}
+@keyframes star-approach {
+  from { transform: translate(0, 0) scale(1); }
+  to   { transform: translate(var(--ax), var(--ay)) scale(var(--asc)); }
+}
+.sky-intro { animation: sky-intro 1.5s cubic-bezier(0.4, 0, 0.3, 1) both; will-change: transform, opacity; }
+
+/* ── Появление контента на странице (вход/регистрация) ── */
+@keyframes page-rise {
+  from { opacity: 0; transform: translateY(16px); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes page-descend {
+  from { opacity: 0; transform: translateY(-18px); }
+  to   { opacity: 1; transform: none; }
+}
+.page-rise    { animation: page-rise 0.6s ease-out 0.15s both; }
+.page-descend { animation: page-descend 0.6s ease-out both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .wp-grad, .wp-solid, .wp-starfall, .wp-fly-left, .wp-fly-right, .wp-fade,
+  .wp-cream-in, .sky-intro, .page-rise, .page-descend { animation: none; }
+}

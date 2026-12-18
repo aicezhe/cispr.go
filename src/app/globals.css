@@ -1,0 +1,164 @@
+@import "tailwindcss";
+
+/* Tailwind v4: the theme lives in CSS. Every token below becomes a utility,
+   e.g. --color-navy -> bg-navy / text-navy, --font-serif -> font-serif. */
+@theme inline {
+  --color-navy: #1e2a4a;
+  --color-cream: #fdfaf3;
+  --color-page: #f4f1ea;
+  --color-gold: #b8975f;
+  --color-line: #e3ddd0; /* hairline borders on cream */
+  --color-muted: #7a7f90; /* secondary text */
+  --font-serif: var(--font-playfair), Georgia, serif;
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+}
+
+html,
+body {
+  height: 100%;
+  overscroll-behavior: none;
+}
+
+body {
+  background: var(--color-page);
+  color: var(--color-navy);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+/* ------------------------------------------------------------------
+   Motion. Every duration / easing / distance is a variable from
+   src/lib/motion.ts (set on <html>). Only transform and opacity animate.
+   Reduced motion: the media query at the bottom zeroes the distances,
+   so the same keyframes become opacity-only fades.
+   ------------------------------------------------------------------ */
+
+/* Page enter. template.tsx picks the class from the navigation direction. */
+@keyframes enter-up {
+  from { opacity: 0; transform: translate3d(0, var(--m-shift), 0); }
+}
+@keyframes enter-right {
+  from { opacity: 0; transform: translate3d(var(--m-slide), 0, 0); }
+}
+@keyframes enter-left {
+  from { opacity: 0; transform: translate3d(calc(var(--m-slide) * -1), 0, 0); }
+}
+@keyframes fade {
+  from { opacity: 0; }
+}
+/* `backwards` (not `both`): after the animation ends no transform stays on the element. */
+.page-tab { animation: enter-up var(--m-d-tab) var(--m-ease) backwards; }
+.page-forward { animation: enter-right var(--m-d-slide) var(--m-ease) backwards; }
+.page-back { animation: enter-left var(--m-d-slide) var(--m-ease) backwards; }
+.page-none { animation: none; }
+
+/* Wizard steps (direction chosen in find/page.tsx) and small nested reveals. */
+.step-fwd { animation: enter-right var(--m-d-slide) var(--m-ease) backwards; }
+.step-back { animation: enter-left var(--m-d-slide) var(--m-ease) backwards; }
+.step-in { animation: enter-up var(--m-d-tab) var(--m-ease) backwards; }
+
+/* Data arriving after a skeleton: opacity only, so nothing moves. */
+.fade-in { animation: fade var(--m-d-fade) var(--m-ease) backwards; }
+
+/* Staggered list entrance. revealProps(i) sets --i; items past the 8th get no class. */
+@keyframes reveal {
+  from { opacity: 0; transform: translate3d(0, var(--m-reveal), 0); }
+}
+.reveal {
+  animation: reveal var(--m-d-reveal) var(--m-ease) backwards;
+  animation-delay: calc(var(--i, 0) * var(--m-stagger));
+}
+
+/* Press feedback for cards and buttons. */
+.press {
+  transition: transform var(--m-d-press) var(--m-ease), background-color var(--m-d-press) var(--m-ease);
+  -webkit-user-select: none;
+  user-select: none;
+}
+.press:active { transform: scale(var(--m-press)); }
+.press:disabled:active { transform: none; }
+
+/* Bottom nav: one gold bar that slides between tabs (translateX only), icons fade colour. */
+.tab-indicator {
+  transition: transform var(--m-d-indicator) var(--m-ease);
+  will-change: transform;
+}
+.tab-icon { transition: color var(--m-d-press) var(--m-ease), transform var(--m-d-indicator) var(--m-ease); }
+.tab-icon[data-active="true"] { transform: translate3d(0, -1px, 0) scale(1.06); }
+
+/* Onboarding progress line: each segment's fill grows with scaleX from the left. */
+.progress-fill {
+  transform-origin: left center;
+  transition: transform var(--m-d-progress) var(--m-ease);
+}
+
+/* Checkmark that draws itself. stroke-dashoffset is the one paint-only property used,
+   on a 14px icon: the draw effect needs it. */
+@keyframes draw { from { stroke-dashoffset: 24; } }
+.draw {
+  stroke-dasharray: 24;
+  animation: draw var(--m-d-check) var(--m-ease) 40ms backwards;
+}
+
+/* Toast (slides down from the top). */
+@keyframes toast-in {
+  from { opacity: 0; transform: translate3d(-50%, calc(var(--m-toast) * -1), 0); }
+  to { opacity: 1; transform: translate3d(-50%, 0, 0); }
+}
+.toast-in { animation: toast-in var(--m-d-toast) var(--m-ease) backwards; }
+
+/* Bottom sheet: backdrop fades, panel slides. Closing uses transitions so a swipe can hand over smoothly. */
+@keyframes sheet-up { from { transform: translate3d(0, var(--m-sheet-y), 0); } }
+.sheet-backdrop {
+  opacity: 1;
+  transition: opacity var(--m-d-backdrop) var(--m-ease);
+  animation: fade var(--m-d-backdrop) var(--m-ease) backwards;
+}
+.sheet-panel {
+  transition: transform var(--m-d-sheet-out) var(--m-ease-in-out);
+  animation: sheet-up var(--m-d-sheet-in) var(--m-ease) backwards;
+  touch-action: pan-x;
+  will-change: transform;
+}
+.sheet[data-state="closed"] { pointer-events: none; }
+.sheet[data-state="closed"] .sheet-backdrop { opacity: 0; }
+.sheet[data-state="closed"] .sheet-panel { transform: translate3d(0, var(--m-sheet-y), 0); animation: none; }
+
+/* Chat bubble + typing dots. */
+@keyframes bubble-in {
+  from { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.98); }
+}
+.bubble-in { animation: bubble-in var(--m-d-press) var(--m-ease) backwards; }
+@keyframes dot {
+  0%, 80%, 100% { opacity: 0.25; }
+  40% { opacity: 1; }
+}
+.dot { animation: dot 1.2s infinite; }
+
+/* Reduced motion: no movement at all, opacity only. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --m-shift: 0px !important;
+    --m-slide: 0px !important;
+    --m-reveal: 0px !important;
+    --m-toast: 0px !important;
+    --m-press: 1 !important;
+    --m-sheet-y: 0% !important;
+  }
+  .reveal { animation-delay: 0ms; }
+  .tab-indicator, .progress-fill { transition-property: opacity; }
+  .tab-icon[data-active="true"] { transform: none; }
+  .draw { animation: none; stroke-dasharray: none; }
+  .bubble-in { animation-name: fade; }
+  .sheet-panel { animation-name: fade; transition-property: opacity; }
+  .sheet[data-state="closed"] .sheet-panel { opacity: 0; }
+  .animate-pulse { animation: none; }
+}

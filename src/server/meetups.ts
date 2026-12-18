@@ -1,0 +1,240 @@
+// All database work for places and meetups. Route handlers stay thin and call these functions.
+import { randomUUID } from "node:crypto";
+import type { PoolClient } from "pg";
+import { getDb, query } from "@/lib/db";
+import type { ActivityId, Meetup, MeetupStatus, Person, Place } from "@/lib/data";
+import { HttpError } from "./http";
+
+// ---- places -------------------------------------------------------------------
+
+type PlaceRow = {
+  id: string; name: string; address: string | null; website: string | null;
+  lat: number | null; lon: number | null; starts_at: Date | null;
+};
+const toPlace = (r: PlaceRow): Place => ({
+  id: r.id, name: r.name, address: r.address, website: r.website, lat: r.lat, lon: r.lon,
+  startsAt: r.starts_at ? r.starts_at.toISOString() : null,
+});
+
+// Suggested places for one activity: permanent places plus upcoming events. Places typed in by
+// users (source = 'user') are not suggested to everybody.
+export async function listPlaces(type: ActivityId): Promise<Place[]> {
+  const { rows } = await query<PlaceRow>(
+    `SELECT id, name, address, website, lat, lon, starts_at FROM places
+     WHERE activity_type = $1 AND source <> 'user' AND (starts_at IS NULL OR starts_at > now())
+     ORDER BY starts_at NULLS FIRST, name LIMIT 60`,
+    [type],
+  );
+  return rows.map(toPlace);
+}
+
+// A place the user typed in becomes a catalogue row (source = 'user'), because every meetup needs one.
+// Columns that are NOT NULL in the type-specific tables get neutral defaults.
+const CUSTOM_PLACE_SQL: Record<ActivityId, string> = {
+  theater: `INSERT INTO activity_theater (name, source, source_id, venue_type) VALUES ($1, 'user', $2, 'theatre') RETURNING id`,
+  walk: `INSERT INTO activity_walk (name, source, source_id) VALUES ($1, 'user', $2) RETURNING id`,
+  cinema: `INSERT INTO activity_cinema (name, source, source_id, film_title, language) VALUES ($1, 'user', $2, $1, 'unknown') RETURNING id`,
+  cafe: `INSERT INTO activity_cafe (name, source, source_id) VALUES ($1, 'user', $2) RETURNING id`,
+  sport: `INSERT INTO activity_sport (name, source, source_id, sport_kind) VALUES ($1, 'user', $2, 'other') RETURNING id`,
+  board_games: `INSERT INTO activity_board_games (name, source, source_id) VALUES ($1, 'user', $2) RETURNING id`,
+  club: `INSERT INTO activity_club (name, source, source_id) VALUES ($1, 'user', $2) RETURNING id`,
+};
+
+async function createCustomPlace(db: PoolClient, type: ActivityId, name: string): Promise<string> {
+  const { rows } = await db.query<{ id: string }>(CUSTOM_PLACE_SQL[type], [name, randomUUID()]);
+  return rows[0].id;
+}
+
+// ---- reading meetups ----------------------------------------------------------
+
+type MeetupRow = {
+  id: string; activity_type: ActivityId; title: string | null; description: string | null;
+  scheduled_at: Date; min_people: number; max_people: number; status: MeetupStatus; creator_id: string;
+  place: PlaceRow & { startsAt?: string }; participants: Person[]; invites_count: number; my_invites: string[];
+};
+
+// One query returns a meetup together with its place, participants and invite counts.
+// $1 is always the viewer (the current user).
+const SELECT = `
+  SELECT m.id, m.activity_type, m.title, m.description, m.scheduled_at, m.min_people, m.max_people, m.status, m.creator_id,
+    jsonb_build_object('id', p.id, 'name', p.name, 'address', p.address, 'website', p.website,
+                       'lat', p.lat, 'lon', p.lon, 'startsAt', p.starts_at) AS place,
+    COALESCE((SELECT jsonb_agg(jsonb_build_object('id', pr.id, 'firstName', pr.first_name,
+                                                  'username', pr.username, 'photoUrl', pr.photo_url) ORDER BY mp.joined_at)
+              FROM meetup_participants mp JOIN profiles pr ON pr.id = mp.profile_id
+              WHERE mp.meetup_id = m.id AND mp.status = 'joined'), '[]'::jsonb) AS participants,
+    (SELECT count(*)::int FROM meetup_invites i WHERE i.meetup_id = m.id) AS invites_count,
+    COALESCE((SELECT jsonb_agg(i.telegram_username ORDER BY i.created_at)
+              FROM meetup_invites i WHERE i.meetup_id = m.id AND i.inviter_id = $1), '[]'::jsonb) AS my_invites
+  FROM meetups m
+  JOIN places p ON p.activity_type = m.activity_type AND p.id = m.activity_id`;
+
+function toMeetup(r: MeetupRow, viewerId: string): Meetup {
+  const place = r.place as unknown as Place;
+  return {
+    id: r.id, activityType: r.activity_type, title: r.title, description: r.description,
+    scheduledAt: r.scheduled_at.toISOString(), minPeople: r.min_people, maxPeople: r.max_people,
+    status: r.status, creatorId: r.creator_id, place,
+    participants: r.participants, invitesCount: r.invites_count, myInvites: r.my_invites,
+    joined: r.participants.some((p) => p.id === viewerId), isCreator: r.creator_id === viewerId,
+  };
+}
+
+const UPCOMING = `m.status IN ('open', 'full') AND m.scheduled_at > now()`;
+
+export async function openMeetups(viewerId: string, type: ActivityId): Promise<Meetup[]> {
+  const { rows } = await query<MeetupRow>(`${SELECT} WHERE m.activity_type = $2 AND ${UPCOMING} ORDER BY m.scheduled_at LIMIT 100`, [viewerId, type]);
+  return rows.map((r) => toMeetup(r, viewerId));
+}
+
+export async function myMeetups(viewerId: string): Promise<Meetup[]> {
+  const { rows } = await query<MeetupRow>(
+    `${SELECT} WHERE ${UPCOMING}
+       AND EXISTS (SELECT 1 FROM meetup_participants mp WHERE mp.meetup_id = m.id AND mp.profile_id = $1 AND mp.status = 'joined')
+     ORDER BY m.scheduled_at`,
+    [viewerId],
+  );
+  return rows.map((r) => toMeetup(r, viewerId));
+}
+
+export async function getMeetup(viewerId: string, id: string): Promise<Meetup> {
+  const { rows } = await query<MeetupRow>(`${SELECT} WHERE m.id = $2`, [viewerId, id]);
+  if (!rows[0]) throw new HttpError(404, "Встреча не найдена");
+  return toMeetup(rows[0], viewerId);
+}
+
+// ---- writing meetups ------------------------------------------------------------
+
+async function inTransaction<T>(fn: (db: PoolClient) => Promise<T>): Promise<T> {
+  const db = await getDb().connect();
+  try {
+    await db.query("BEGIN");
+    const out = await fn(db);
+    await db.query("COMMIT");
+    return out;
+  } catch (e) {
+    await db.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally {
+    db.release();
+  }
+}
+
+// Seats in use = joined participants + invited friends.
+async function seats(db: PoolClient, meetupId: string) {
+  const { rows } = await db.query<{ n: number }>(
+    `SELECT (SELECT count(*) FROM meetup_participants WHERE meetup_id = $1 AND status = 'joined')::int
+          + (SELECT count(*) FROM meetup_invites WHERE meetup_id = $1)::int AS n`,
+    [meetupId],
+  );
+  return rows[0].n;
+}
+
+// Keeps meetups.status in step with the seat count (open <-> full). Cancelled/done are left alone.
+async function syncStatus(db: PoolClient, meetupId: string) {
+  await db.query(
+    `UPDATE meetups SET status = CASE WHEN $2 >= max_people THEN 'full'::meetup_status ELSE 'open'::meetup_status END,
+                        updated_at = now()
+     WHERE id = $1 AND status IN ('open', 'full')`,
+    [meetupId, await seats(db, meetupId)],
+  );
+}
+
+async function addInvites(db: PoolClient, meetupId: string, inviterId: string, usernames: string[]) {
+  for (const u of usernames) {
+    const r = await db.query(
+      `INSERT INTO meetup_invites (meetup_id, inviter_id, telegram_username) VALUES ($1, $2, $3)
+       ON CONFLICT (meetup_id, lower(telegram_username)) DO NOTHING`,
+      [meetupId, inviterId, u],
+    );
+    if (r.rowCount === 0) throw new HttpError(409, `@${u} уже есть в этой встрече`);
+  }
+}
+
+export type CreateInput = {
+  activityType: ActivityId;
+  placeId: string | null;
+  customPlace: string | null;
+  scheduledAt: Date;
+  title: string | null;
+  description: string | null;
+  minPeople: number;
+  maxPeople: number;
+  invites: string[];
+};
+
+export async function createMeetup(viewerId: string, input: CreateInput): Promise<string> {
+  if (input.scheduledAt.getTime() < Date.now() + 5 * 60_000) throw new HttpError(400, "Выберите время в будущем");
+  if (input.minPeople > input.maxPeople) throw new HttpError(400, "Минимум не может быть больше максимума");
+  if (1 + input.invites.length > input.maxPeople) throw new HttpError(400, "Друзей больше, чем мест в группе");
+
+  return inTransaction(async (db) => {
+    let placeId = input.placeId;
+    if (placeId) {
+      // activity_id has no database foreign key (it can point at 7 tables), so the check lives here.
+      const ok = await db.query("SELECT 1 FROM places WHERE activity_type = $1 AND id = $2", [input.activityType, placeId]);
+      if (!ok.rowCount) throw new HttpError(400, "Такого места нет в каталоге");
+    } else if (input.customPlace) {
+      placeId = await createCustomPlace(db, input.activityType, input.customPlace);
+    } else {
+      throw new HttpError(400, "Выберите место");
+    }
+
+    const { rows } = await db.query<{ id: string }>(
+      `INSERT INTO meetups (creator_id, activity_type, activity_id, title, description, scheduled_at, min_people, max_people)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+      [viewerId, input.activityType, placeId, input.title, input.description, input.scheduledAt, input.minPeople, input.maxPeople],
+    );
+    const id = rows[0].id;
+    await db.query("INSERT INTO meetup_participants (meetup_id, profile_id) VALUES ($1, $2)", [id, viewerId]);
+    await addInvites(db, id, viewerId, input.invites);
+    await syncStatus(db, id);
+    return id;
+  });
+}
+
+export async function joinMeetup(viewerId: string, meetupId: string, invites: string[]) {
+  await inTransaction(async (db) => {
+    // FOR UPDATE locks the meetup row, so two people joining the last seat at once cannot both succeed.
+    const { rows } = await db.query<{ status: MeetupStatus; max_people: number; scheduled_at: Date }>(
+      "SELECT status, max_people, scheduled_at FROM meetups WHERE id = $1 FOR UPDATE",
+      [meetupId],
+    );
+    const m = rows[0];
+    if (!m) throw new HttpError(404, "Встреча не найдена");
+    if (m.status === "cancelled" || m.status === "done" || m.scheduled_at.getTime() < Date.now()) throw new HttpError(409, "Эта встреча уже закрыта");
+
+    const mine = await db.query("SELECT 1 FROM meetup_participants WHERE meetup_id = $1 AND profile_id = $2 AND status = 'joined'", [meetupId, viewerId]);
+    if (mine.rowCount) throw new HttpError(409, "Вы уже в этой встрече");
+
+    if ((await seats(db, meetupId)) + 1 + invites.length > m.max_people) throw new HttpError(409, "Не хватает мест");
+
+    await db.query(
+      `INSERT INTO meetup_participants (meetup_id, profile_id) VALUES ($1, $2)
+       ON CONFLICT (meetup_id, profile_id) DO UPDATE SET status = 'joined', joined_at = now()`,
+      [meetupId, viewerId],
+    );
+    await addInvites(db, meetupId, viewerId, invites);
+    await syncStatus(db, meetupId);
+  });
+}
+
+export async function leaveMeetup(viewerId: string, meetupId: string) {
+  await inTransaction(async (db) => {
+    const lock = await db.query("SELECT 1 FROM meetups WHERE id = $1 FOR UPDATE", [meetupId]);
+    if (!lock.rowCount) throw new HttpError(404, "Встреча не найдена");
+
+    // Keep the row with status 'left' (history), and release the seats of the friends this person brought.
+    const r = await db.query(
+      "UPDATE meetup_participants SET status = 'left' WHERE meetup_id = $1 AND profile_id = $2 AND status = 'joined'",
+      [meetupId, viewerId],
+    );
+    if (!r.rowCount) throw new HttpError(409, "Вы не участвуете в этой встрече");
+    await db.query("DELETE FROM meetup_invites WHERE meetup_id = $1 AND inviter_id = $2", [meetupId, viewerId]);
+
+    // Nobody left: the meetup is cancelled. Otherwise reopen it if it was full.
+    const left = await db.query("SELECT 1 FROM meetup_participants WHERE meetup_id = $1 AND status = 'joined'", [meetupId]);
+    if (!left.rowCount) await db.query("UPDATE meetups SET status = 'cancelled', updated_at = now() WHERE id = $1", [meetupId]);
+    else await syncStatus(db, meetupId);
+  });
+}
