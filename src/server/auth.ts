@@ -57,7 +57,9 @@ export function validateInitData(initData: string, botToken: string, maxAgeSecon
     .map(([k, v]) => `${k}=${v}`)
     .sort()
     .join("\n");
-  const secret = createHmac("sha256", "WebAppData").update(botToken).digest();
+  // Values pasted into dashboards often carry a trailing newline/space or quotes: strip them.
+  const token = botToken.trim().replace(/^["']|["']$/g, "");
+  const secret = createHmac("sha256", "WebAppData").update(token).digest();
   const expected = Buffer.from(createHmac("sha256", secret).update(dataCheckString).digest("hex"));
   const given = Buffer.from(hash);
   if (expected.length !== given.length || !timingSafeEqual(expected, given)) throw new HttpError(401, "Подпись Telegram неверна");
