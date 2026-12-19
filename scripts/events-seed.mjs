@@ -8,6 +8,7 @@ import { seedAllCafes } from "../src/events/cafes.ts";
 import { seedAllCinemas } from "../src/events/cinemas.ts";
 import { seedAllWalks } from "../src/events/walks.ts";
 import { seedAllBg } from "../src/events/boardgames.ts";
+import { seedAllSports } from "../src/events/sports.ts";
 import { formatBackfill, seedDescribeStep } from "../src/events/backfill.ts";
 import { formatPrices, seedPriceStep } from "../src/events/priceBackfill.ts";
 
@@ -56,6 +57,11 @@ try {
     console.log(`boardgames ${city}:`, { total: c.total, created: c.created, updated: c.updated, unchanged: c.unchanged }, c.skipped.length ? { skipped: c.skipped } : "");
   }
   const bgs = await db.query("SELECT city, count(*)::int AS n FROM venues WHERE type = 'boardgames' GROUP BY city ORDER BY city");
+  for (const [city, c] of Object.entries(await seedAllSports(db, new URL("../data/", import.meta.url).pathname))) {
+    console.log(`sports ${city}:`, { total: c.total, created: c.created, updated: c.updated, unchanged: c.unchanged }, c.skipped.length ? { skipped: c.skipped } : "");
+  }
+  const sports = await db.query("SELECT city, count(*)::int AS n FROM venues WHERE type = 'sport' GROUP BY city ORDER BY city");
+  console.log("sports per city:", Object.fromEntries(sports.rows.map((r) => [r.city, r.n])));
   console.log("boardgames per city:", Object.fromEntries(bgs.rows.map((r) => [r.city, r.n])));
   console.log("clubs per city:", Object.fromEntries(tot.rows.map((r) => [r.city, r.clubs])));
 } finally {

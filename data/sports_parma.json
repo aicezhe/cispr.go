@@ -1,0 +1,16 @@
+{
+ "city": "parma",
+ "venues": [
+  { "name": "CUS Parma", "address": null, "website": null, "kind_detail": "university_cus", "outside_city": false, "source_note": "web research 2026-12-19" },
+  { "name": "Pareti Sport Center", "address": null, "website": null, "kind_detail": "climbing", "outside_city": false, "source_note": "web research 2026-12-19" },
+  { "name": "La Raquette", "address": null, "website": null, "kind_detail": "tennis", "outside_city": false, "source_note": "web research 2026-12-19" },
+  { "name": "CUS Parma campus tennis courts", "address": null, "website": null, "kind_detail": "tennis", "outside_city": false, "source_note": "web research 2026-12-19" },
+  { "name": "Bowling Parma", "address": "Via Emilio Lepido 26", "website": null, "kind_detail": "bowling", "outside_city": false, "source_note": "web research 2026-12-19" },
+  { "name": "Kyu Shin Do Kai Parma", "address": "Via Luigi Anedda 9A", "website": null, "kind_detail": "martial_arts", "outside_city": false, "source_note": "web research 2026-12-19" },
+  { "name": "Believe Training Studio", "address": "Via Rapallo 5", "website": null, "kind_detail": "martial_arts", "outside_city": false, "source_note": "web research 2026-12-19" },
+  { "name": "Functional Academy Parma", "address": null, "website": null, "kind_detail": "martial_arts", "outside_city": false, "source_note": "web research 2026-12-19" },
+  { "name": "Sport Center Polisportiva", "address": "Via P. Cardani 19", "website": null, "kind_detail": "swimming", "outside_city": false, "source_note": "web research 2026-12-19" },
+  { "name": "Anima Pilates", "address": "Via Cufra 5", "website": null, "kind_detail": "yoga_pilates", "outside_city": false, "source_note": "web research 2026-12-19" },
+  { "name": "Biodynamic Studio", "address": "Via Emilio Casa 4", "website": null, "kind_detail": "yoga_pilates", "outside_city": false, "source_note": "web research 2026-12-19" }
+ ]
+}

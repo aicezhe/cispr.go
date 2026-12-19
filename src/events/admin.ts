@@ -11,6 +11,7 @@ import { PLACE_TYPES, loadPlaces, placeCardHtml } from "../places/list.ts";
 import { parseAddCinema, upsertCinema } from "./cinemas.ts";
 import { parseAddWalk, upsertWalk } from "./walks.ts";
 import { parseAddBg, upsertBg } from "./boardgames.ts";
+import { parseAddSport, upsertSport } from "./sports.ts";
 import { KIND_LABEL, parseAddVenue, upsertClub, type KindDetail } from "./clubs.ts";
 import { upsertBatch } from "./ingest.ts";
 import { normalizeItem } from "./normalize.ts";
@@ -55,7 +56,7 @@ export async function venuesText(db: Db, city: City): Promise<string> {
   const r = await db.query(
     `SELECT v.id, v.name, v.parent_venue_id, v.website, v.outside_city, s.status, s.enabled, s.terms_checked_at, s.last_run_at, s.last_run_status,
             (SELECT count(*)::int FROM events e WHERE e.venue_id = v.id AND e.category = 'exhibition' AND e.status = 'ok' AND COALESCE(e.end_at, e.start_at) >= now() AND e.start_at <= now()) AS active_n
-     FROM venues v LEFT JOIN event_sources s ON s.id = v.source_id WHERE v.city = $1 AND v.type NOT IN ('club', 'cafe', 'cinema', 'walk', 'boardgames') ORDER BY (v.parent_venue_id IS NOT NULL), v.name`,
+     FROM venues v LEFT JOIN event_sources s ON s.id = v.source_id WHERE v.city = $1 AND v.type NOT IN ('club', 'cafe', 'cinema', 'walk', 'boardgames', 'sport') ORDER BY (v.parent_venue_id IS NOT NULL), v.name`,
     [city],
   );
   if (!r.rows.length) return `Площадок (${city}) нет. Запустите npm run events:seed.`;
@@ -92,6 +93,13 @@ export async function placesText(db: Db, city: City, type: ActivityId, env: Env 
   return splitLines([...head, esc(kinds.join(" · ")), ...places.flatMap((c) => ["", `${placeCardHtml(c, type, env, city)} <code>${c.id.slice(0, 8)}</code>`])]);
 }
 export async function addVenueReply(db: Db, text: string): Promise<string> {
+  const sp = parseAddSport(text);
+  if (sp) {
+    if (!sp.ok) return esc(sp.error);
+    const r = await upsertSport(db, sp.city, sp.place);
+    if (r.action === "skipped") return `Не добавлено: «${esc(r.matched ?? "")}» уже есть (${esc(r.reason ?? "")}).`;
+    return `${r.action === "created" ? "Добавлено" : r.action === "updated" ? "Обновлено" : "Уже есть, без изменений"}: ${esc(sp.place.name)} (${sp.city}, спорт)`;
+  }
   const bg = parseAddBg(text);
   if (bg) {
     if (!bg.ok) return esc(bg.error);
@@ -266,6 +274,7 @@ async function dispatchUpdate(u: Update, c: Ctx): Promise<void> {
   if (cmd === "/addvenue") return void (await sendMessage(chat, await addVenueReply(c.db, text), undefined, c.env, c.f));
   if (cmd === "/venues" && /\bcinemas?\b|кинотеатр/i.test(text)) { for (const part of await placesText(c.db, parseCity(text) ?? "parma", "cinema", c.env)) await sendMessage(chat, part, undefined, c.env, c.f); return; }
   if (cmd === "/venues" && /\bwalks?\b|прогулк/i.test(text)) { for (const part of await placesText(c.db, parseCity(text) ?? "parma", "walk", c.env)) await sendMessage(chat, part, undefined, c.env, c.f); return; }
+  if (cmd === "/venues" && /\bsports?\b|спорт/i.test(text)) { for (const part of await placesText(c.db, parseCity(text) ?? "parma", "sport", c.env)) await sendMessage(chat, part, undefined, c.env, c.f); return; }
   if (cmd === "/venues" && /\bboard-?games?\b|настол/i.test(text)) { for (const part of await placesText(c.db, parseCity(text) ?? "parma", "board_games", c.env)) await sendMessage(chat, part, undefined, c.env, c.f); return; }
   if (cmd === "/venues" && /\bclubs?\b|клуб/i.test(text)) { for (const part of await clubsText(c.db, parseCity(text) ?? "parma")) await sendMessage(chat, part, undefined, c.env, c.f); return; }
   if (cmd === "/venues" && /\b(cafes?|cafe|кафе|бары?)\b/i.test(text)) { for (const part of await placesText(c.db, parseCity(text) ?? "parma", "cafe", c.env)) await sendMessage(chat, part, undefined, c.env, c.f); return; }

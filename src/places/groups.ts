@@ -12,6 +12,18 @@ export const PAGE_SIZE = 5;
 export const ALWAYS_GROUP_KINDS: Partial<Record<ActivityId, string[]>> = { walk: ["church"] };
 
 export const GROUPS: Partial<Record<ActivityId, Group[]>> = {
+  sport: [
+    { key: "cus", emoji: "🎓", label: "Университетский спорт (CUS)", kindDetails: ["university_cus"] },
+    { key: "climb", emoji: "🧗", label: "Скалодромы", kindDetails: ["climbing"] },
+    { key: "run", emoji: "🏃", label: "Беговые клубы", kindDetails: ["run_club"] },
+    { key: "racket", emoji: "🎾", label: "Теннис, падел и сквош", kindDetails: ["tennis", "padel", "squash"] },
+    { key: "dance", emoji: "💃", label: "Танцы", kindDetails: ["dance"] },
+    { key: "cue", emoji: "🎱", label: "Бильярд и боулинг", kindDetails: ["billiards", "bowling"] },
+    { key: "martial", emoji: "🥋", label: "Единоборства", kindDetails: ["martial_arts"] },
+    { key: "swim", emoji: "🏊", label: "Плавание", kindDetails: ["swimming"] },
+    { key: "team", emoji: "🏀", label: "Командные игры", kindDetails: ["team"] },
+    { key: "yoga", emoji: "🧘", label: "Йога и пилатес", kindDetails: ["yoga_pilates"] },
+  ], // kind «facility» (and an unknown kind) lands in «Другое»
   walk: [
     { key: "parks", emoji: "🌳", label: "Парки и сады", kindDetails: ["park"] },
     { key: "routes", emoji: "🚶", label: "Маршруты", kindDetails: ["route"] },

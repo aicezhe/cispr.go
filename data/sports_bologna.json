@@ -1,0 +1,26 @@
+{
+ "city": "bologna",
+ "venues": [
+  { "name": "CUS Bologna", "address": "Via San Giacomo 9/2", "website": null, "kind_detail": "university_cus", "outside_city": false, "source_note": "web research 2026-12-19" },
+  { "name": "Alma Gym Unione", "address": "Via Azzo Gardino 33", "website": null, "kind_detail": "facility", "outside_city": false, "source_note": "web research 2026-12-19" },
+  { "name": "CUS Record tatami hall", "address": "Via del Pilastro 8", "website": null, "kind_detail": "martial_arts", "outside_city": false, "source_note": "web research 2026-12-19" },
+  { "name": "CUS Record pool", "address": "Via del Pilastro 8", "website": null, "kind_detail": "swimming", "outside_city": false, "source_note": "web research 2026-12-19" },
+  { "name": "Up Urban Climbing", "address": null, "website": null, "kind_detail": "climbing", "outside_city": false, "source_note": "web research 2026-12-19" },
+  { "name": "Kro Climb", "address": null, "website": null, "kind_detail": "climbing", "outside_city": false, "source_note": "web research 2026-12-19" },
+  { "name": "Presa B+", "address": null, "website": null, "kind_detail": "climbing", "outside_city": false, "source_note": "web research 2026-12-19" },
+  { "name": "NUR Running Club at The Social Hub", "address": "Via Aristotile Fioravanti 27", "website": null, "kind_detail": "run_club", "outside_city": false, "source_note": "web research 2026-12-19" },
+  { "name": "CUS Bologna Tennis School", "address": null, "website": null, "kind_detail": "tennis", "outside_city": false, "source_note": "at CUS Record (no separate address); web research 2026-12-19" },
+  { "name": "Circolo Tennis Bologna", "address": "Giardini Margherita", "website": null, "kind_detail": "tennis", "outside_city": false, "source_note": "web research 2026-12-19" },
+  { "name": "Circolo Tennis Panda", "address": "Viale Ilic Uljanov Lenin 5/2", "website": null, "kind_detail": "tennis", "outside_city": false, "source_note": "web research 2026-12-19" },
+  { "name": "Team Cuba", "address": "Piazza Galileo 4", "website": null, "kind_detail": "dance", "outside_city": false, "source_note": "web research 2026-12-19" },
+  { "name": "Reno Bowling Casalecchio", "address": null, "website": null, "kind_detail": "bowling", "outside_city": true, "source_note": "web research 2026-12-19" },
+  { "name": "Bowling San Lazzaro", "address": null, "website": null, "kind_detail": "bowling", "outside_city": true, "source_note": "web research 2026-12-19" },
+  { "name": "Siam Boxing", "address": null, "website": null, "kind_detail": "martial_arts", "outside_city": false, "source_note": "web research 2026-12-19" },
+  { "name": "Budokan Institute", "address": "Via Ca' Selvatica 9", "website": null, "kind_detail": "martial_arts", "outside_city": false, "source_note": "web research 2026-12-19" },
+  { "name": "Squash Center", "address": "Via Giovanni Amendola 8", "website": null, "kind_detail": "squash", "outside_city": false, "source_note": "web research 2026-12-19" },
+  { "name": "Giardini Fava basketball playground", "address": null, "website": null, "kind_detail": "team", "outside_city": false, "source_note": "web research 2026-12-19" },
+  { "name": "Wellapp Studio Bologna", "address": "Via Savenella 1/C", "website": null, "kind_detail": "yoga_pilates", "outside_city": false, "source_note": "web research 2026-12-19" },
+  { "name": "ASIA", "address": "Via Riva di Reno 124", "website": null, "kind_detail": "yoga_pilates", "outside_city": false, "source_note": "web research 2026-12-19" },
+  { "name": "Jam Pole & Aerial Studio", "address": "Via Antonio Zanolini 15/3", "website": null, "kind_detail": "yoga_pilates", "outside_city": false, "source_note": "web research 2026-12-19" }
+ ]
+}

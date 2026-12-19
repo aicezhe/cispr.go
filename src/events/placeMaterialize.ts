@@ -1,4 +1,5 @@
 // What an approved place suggestion becomes: a venue (museum / theatre / permanent_place), or, for exhibition kinds, the exhibition row itself.
+import { SUGGEST_SPORT_TO_KIND } from "./sports.ts";
 import type { Queryable } from "./db.ts";
 import { SCHEMAS, isSuggestType, type SuggestType } from "../suggest/schemas.ts";
 
@@ -25,6 +26,10 @@ export async function materialize(q: Queryable, eventId: string): Promise<string
     // the walk's own kinds -> the venue kinds of the walk list; where it starts is the «start» answer; walks are free
     const kind = ({ park: "park", embankment: "canal", center: "square", outskirts: "route" } as Record<string, string>)[String(d.kind)] ?? null;
     await q.query("UPDATE venues SET kind_detail = $3, start_point = $4, free = true WHERE city = $1 AND name = $2 AND type = 'walk' AND suggested_by IS NOT NULL", [e.city, e.title, kind, (d.start as string | undefined) ?? null]);
+  }
+  if (venueType === "sport") {
+    // the suggestion's sports -> the venue kinds of the sports list
+    await q.query("UPDATE venues SET kind_detail = $3 WHERE city = $1 AND name = $2 AND type = 'sport' AND suggested_by IS NOT NULL", [e.city, e.title, SUGGEST_SPORT_TO_KIND[String(d.sport)] ?? null]);
   }
   if (venueType === "boardgames") {
     // the suggestion's kinds -> the venue kinds of the board-game list

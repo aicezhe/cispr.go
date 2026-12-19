@@ -9,6 +9,7 @@
 import type { Queryable } from "../events/db.ts";
 import { CINEMA_KIND_LABEL } from "../events/cinemas.ts";
 import { BG_KIND_LABEL, BG_NOT_PLAY } from "../events/boardgames.ts";
+import { SPORT_KIND_LABEL } from "../events/sports.ts";
 import { WALK_KIND_LABEL } from "../events/walks.ts";
 import { CITY_NOMINATIVE, esc } from "../events/format.ts";
 import type { Button } from "../events/tg.ts";
@@ -84,6 +85,16 @@ PLACE_TYPES.board_games = {
     const notPlay = !!p.kind_detail && BG_NOT_PLAY.includes(p.kind_detail);
     const tags = [kind, notPlay ? "не место для игры" : "", p.outside_city ? "за городом" : ""].filter(Boolean).join(" · ");
     return lines(`🎲 <b>${esc(p.name)}</b>`, tags && esc(tags), p.address && `📍 ${esc(p.address)}`, siteLine(p.website), `🗺 <a href="${esc(nameMapUrl(p.name, city)).replace(/"/g, "&quot;")}">Карта</a>`, p.suggested_by && "👥 от участников");
+  },
+};
+
+PLACE_TYPES.sport = {
+  venueType: "sport", emoji: "🏅", adminTitle: "Спорт", kinds: SPORT_KIND_LABEL, button: "🏅 Секции и клубы", title: "Секции и клубы", back: "‹ К встречам", extra: ["outside_city"],
+  card: (p, city, env) => {
+    const g = groupOf("sport", p.kind_detail, env);
+    const kind = p.kind_detail ? SPORT_KIND_LABEL[p.kind_detail] ?? null : null;
+    const tags = [kind, p.outside_city ? "за городом" : ""].filter(Boolean).join(" · ");
+    return lines(`${g.key === OTHER_GROUP.key ? "🏅" : g.emoji} <b>${esc(p.name)}</b>`, tags && esc(tags), p.address && `📍 ${esc(p.address)}`, siteLine(p.website), `🗺 <a href="${esc(nameMapUrl(p.name, city)).replace(/"/g, "&quot;")}">Карта</a>`, p.suggested_by && "👥 от участников");
   },
 };
 

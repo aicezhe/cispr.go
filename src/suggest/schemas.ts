@@ -113,6 +113,7 @@ export const SCHEMAS: Record<SuggestType, TypeSchema> = {
   sport: {
     type: "sport",
     kindField: "sport",
+    venueType: "sport",
     fields: [
       { id: "sport", label: "Спорт", ask: "Какой спорт?", kind: "enum", required: true, options: opts(["run", "бег"], ["gym", "зал"], ["pool", "бассейн"], ["climbing", "скалодром"], ["tennis", "теннис"], ["football", "футбол"], ["other", "другое"]) },
       { id: "setting", label: "Где", ask: "Где занимаются?", kind: "enum", required: true, options: opts(["indoor", "в помещении"], ["outdoor", "на улице"]) },
