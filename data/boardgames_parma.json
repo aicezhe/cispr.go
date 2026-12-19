@@ -1,0 +1,10 @@
+{
+ "city": "parma",
+ "venues": [
+  { "name": "La Tana dei Goblin Parma", "address": "Via Emilia Ovest 18a, Centro Giovani Esprit", "website": null, "kind_detail": "association", "outside_city": false },
+  { "name": "Biblioteca Malerba", "address": "Via Mafalda di Savoia 15/A", "website": null, "kind_detail": "library", "outside_city": false },
+  { "name": "Biblioteca Civica", "address": "Vicolo Santa Maria", "website": null, "kind_detail": "library", "outside_city": false },
+  { "name": "Pandemonio Parma", "address": "Strada Aurelio Saffi 35/a", "website": null, "kind_detail": "shop", "outside_city": false },
+  { "name": "Popstore Parma", "address": "Strada Nino Bixio 51", "website": null, "kind_detail": "shop", "outside_city": false }
+ ]
+}

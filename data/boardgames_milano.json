@@ -1,0 +1,10 @@
+{
+ "city": "milano",
+ "venues": [
+  { "name": "Tardis Pub Birreria Ludoteca", "address": "Via Luigi Ornato 136", "website": null, "kind_detail": "ludopub", "outside_city": false },
+  { "name": "Draft Milano", "address": "Viale Misurata 9", "website": null, "kind_detail": "ludopub", "outside_city": false },
+  { "name": "Moba Bar", "address": null, "website": null, "kind_detail": "ludopub", "outside_city": false },
+  { "name": "Excalibur", "address": null, "website": null, "kind_detail": "shop", "outside_city": false },
+  { "name": "La Città del Gioco", "address": null, "website": null, "kind_detail": null, "outside_city": true }
+ ]
+}
