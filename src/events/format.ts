@@ -1,0 +1,120 @@
+// Digest text. Pure functions: events in, Telegram HTML out. Every piece of data is escaped.
+import type { Env } from "./types.ts";
+import { addDays, dayMonth, endOfRomeDay, romeDate, romeTime, romeWeekday, startOfRomeDay, weekdayShort } from "./time.ts";
+import type { Category, City, PriceType } from "./types.ts";
+
+export type DigestEvent = {
+  id: string;
+  title: string;
+  startAt: Date;
+  endAt: Date | null;
+  allDay: boolean;
+  placeName: string;
+  category: Category;
+  priceType: PriceType;
+  priceFrom: number | null;
+  priceTo: number | null;
+  url: string | null;
+};
+
+export const CITY_PREPOSITIONAL: Record<City, string> = { parma: "Парме", milano: "Милане", bologna: "Болонье" };
+export const CITY_NOMINATIVE: Record<City, string> = { parma: "Парма", milano: "Милан", bologna: "Болонья" };
+export const EMOJI: Record<Category, string> = { theater: "🎭", music: "🎶", cinema: "🎬", exhibition: "🎨", market: "🎄", sport: "⚽", club: "🪩", family: "👨‍👩‍👧", other: "📍" };
+export const MAX_LINES = 8;
+export const TG_LIMIT = 4096;
+
+export const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const escAttr = (s: string) => esc(s).replace(/"/g, "&quot;");
+
+const money = (n: number) => "€" + (Number.isInteger(n) ? String(n) : n.toFixed(2).replace(".", ","));
+export function priceLabel(e: Pick<DigestEvent, "priceType" | "priceFrom" | "priceTo">): string {
+  if (e.priceType === "free") return "бесплатно";
+  if (e.priceType === "paid") {
+    // from = to: exact price. A range, or an open end ("da 10 euro", to = null): "от".
+    if (e.priceFrom !== null) return e.priceTo === e.priceFrom ? money(e.priceFrom) : `от ${money(e.priceFrom)}`;
+    if (e.priceTo !== null) return money(e.priceTo);
+  }
+  return "🎟 по ссылке";
+}
+
+// Multi-day = ends on a later Rome day than it starts.
+export const isMultiDay = (e: DigestEvent) => !!e.endAt && romeDate(e.endAt) !== romeDate(e.startAt);
+// A timed single-day event gets its own line; everything else goes to "Ещё".
+export const isLineEvent = (e: DigestEvent) => !e.allDay && !isMultiDay(e);
+
+const link = (e: DigestEvent) => (e.url && /^https?:\/\//.test(e.url) ? `<a href="${escAttr(e.url)}">${esc(e.title)}</a>` : esc(e.title));
+
+export function eventLine(e: DigestEvent): string {
+  return `${EMOJI[e.category]} ${romeTime(e.startAt)} · ${link(e)} — ${esc(e.placeName)} · ${priceLabel(e)}`;
+}
+const moreItem = (e: DigestEvent) => {
+  const until = isMultiDay(e) && e.endAt ? ` (до ${dayMonth(e.endAt)})` : "";
+  return `${link(e)}${until}`;
+};
+
+export function header(city: City, day: Date): string {
+  return `🗓 <b>Сегодня в ${CITY_PREPOSITIONAL[city]} · ${weekdayShort(day)}, ${dayMonth(day)}</b>`;
+}
+
+export type Digest = { messages: string[]; topEventId: string | null; lines: number; more: number };
+
+// Events that belong to `day`: starting that day, or running through it (multi-day / exhibitions).
+export function eventsForDay(all: DigestEvent[], day: Date): DigestEvent[] {
+  const a = startOfRomeDay(day).getTime();
+  const b = endOfRomeDay(day).getTime();
+  return all.filter((e) => e.startAt.getTime() <= b && (e.endAt ?? e.startAt).getTime() >= a);
+}
+
+function weekendBlock(all: DigestEvent[], today: Date): string[] {
+  if (romeWeekday(today) !== 5) return [];
+  const sat = addDays(today, 1);
+  const sun = addDays(today, 2);
+  const picks = [...eventsForDay(all, sat), ...eventsForDay(all, sun)]
+    .filter((e) => isLineEvent(e) || (e.allDay && !isMultiDay(e)))
+    .sort((x, y) => x.startAt.getTime() - y.startAt.getTime())
+    .slice(0, 5);
+  if (!picks.length) return [];
+  return [
+    "",
+    "<b>На выходных</b>",
+    ...picks.map((e) => `${EMOJI[e.category]} ${weekdayShort(e.startAt)} ${e.allDay ? "" : romeTime(e.startAt) + " "}· ${link(e)} — ${esc(e.placeName)}`),
+  ];
+}
+
+// Never splits an event: messages break between lines only.
+export function splitLines(lines: string[], limit = TG_LIMIT): string[] {
+  const out: string[] = [];
+  let cur = "";
+  for (const l of lines) {
+    const next = cur ? cur + "\n" + l : l;
+    if (next.length > limit && cur) {
+      out.push(cur);
+      cur = l;
+    } else cur = next;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
+export function buildDigest(city: City, today: Date, events: DigestEvent[]): Digest {
+  const day = eventsForDay(events, today);
+  const lined = day.filter(isLineEvent).sort((a, b) => a.startAt.getTime() - b.startAt.getTime() || a.title.localeCompare(b.title));
+  const shown = lined.slice(0, MAX_LINES);
+  const rest = [...lined.slice(MAX_LINES), ...day.filter((e) => !isLineEvent(e)).sort((a, b) => a.title.localeCompare(b.title))];
+
+  const lines = [header(city, today), "", ...shown.map(eventLine)];
+  if (rest.length) lines.push(...(shown.length ? [""] : []), `Ещё: ${rest.map(moreItem).join(", ")}`);
+  lines.push(...weekendBlock(events, today));
+  const top = shown[0] ?? rest[0] ?? null;
+  return { messages: splitLines(lines), topEventId: top?.id ?? null, lines: shown.length, more: rest.length };
+}
+
+export function deepLink(env: Env, param: string): string | null {
+  const bot = env.BOT_USERNAME?.trim().replace(/^@/, "");
+  const app = env.APP_SHORT_NAME?.trim();
+  return bot && app ? `https://t.me/${bot}/${app}?startapp=${param}` : null;
+}
+export const digestButton = (env: Env, city: City, topEventId: string | null) => {
+  const url = deepLink(env, topEventId ? `event_${topEventId}` : `city_${city}`);
+  return url ? [[{ text: "Найти компанию", url }]] : undefined;
+};

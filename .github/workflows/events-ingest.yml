@@ -1,0 +1,44 @@
+name: events-ingest
+# 06:00 Europe/Rome. GitHub cron is UTC, so it fires at 04:00 and 05:00 UTC and the guard step lets only the right one through
+# (06:00 Rome = 04:00 UTC in summer, 05:00 UTC in winter).
+on:
+  schedule:
+    - cron: "0 4 * * *"
+    - cron: "0 5 * * *"
+  workflow_dispatch:
+    inputs:
+      dry:
+        description: "Dry run (reports only, writes nothing)"
+        type: boolean
+        default: true
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      ADMIN_TELEGRAM_ID: ${{ secrets.ADMIN_TELEGRAM_ID }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      EXTRACT_MODEL: ${{ vars.EXTRACT_MODEL }}
+      LLM_SEARCH_ENABLED: ${{ vars.LLM_SEARCH_ENABLED }}
+      INGEST_HORIZON_END: ${{ vars.INGEST_HORIZON_END }}
+      MIN_EVENTS_DAY: ${{ vars.MIN_EVENTS_DAY }}
+    steps:
+      - name: Only at 06:00 Rome (scheduled runs)
+        id: guard
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "$(TZ=Europe/Rome date +%H)" != "06" ]; then echo "run=false" >> "$GITHUB_OUTPUT"; else echo "run=true" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@v4
+        if: steps.guard.outputs.run == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.guard.outputs.run == 'true'
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+        if: steps.guard.outputs.run == 'true'
+      - name: Ingest
+        if: steps.guard.outputs.run == 'true'
+        run: npm run ingest -- --city parma ${{ github.event_name == 'workflow_dispatch' && inputs.dry && '--dry' || '' }}
+      - name: Discovery (self-gates to once per 10 days)
+        if: steps.guard.outputs.run == 'true' && !(github.event_name == 'workflow_dispatch' && inputs.dry)
+        run: npm run discovery -- --city parma

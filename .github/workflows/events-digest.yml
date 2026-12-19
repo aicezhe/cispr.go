@@ -1,0 +1,47 @@
+name: events-digest
+# 07:30 Rome: preview DM to the admin. 08:00 Rome: publish (only if DIGEST_POST_ENABLED=true, otherwise a preview again).
+# Two UTC crons per slot, a guard keeps the one that matches Rome time (DST-safe).
+on:
+  schedule:
+    - cron: "30 5 * * *"
+    - cron: "30 6 * * *"
+    - cron: "0 6 * * *"
+    - cron: "0 7 * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [preview, publish]
+        default: preview
+jobs:
+  digest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      ADMIN_TELEGRAM_ID: ${{ secrets.ADMIN_TELEGRAM_ID }}
+      DIGEST_CHAT_PARMA: ${{ secrets.DIGEST_CHAT_PARMA }}
+      DIGEST_POST_ENABLED: ${{ vars.DIGEST_POST_ENABLED }}
+      BOT_USERNAME: ${{ vars.BOT_USERNAME }}
+      APP_SHORT_NAME: ${{ vars.APP_SHORT_NAME }}
+    steps:
+      - name: Pick the mode from Rome time
+        id: guard
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then echo "mode=${{ inputs.mode }}" >> "$GITHUB_OUTPUT"; exit 0; fi
+          hm="$(TZ=Europe/Rome date +%H:%M)"
+          case "$hm" in
+            07:3*) echo "mode=preview" >> "$GITHUB_OUTPUT" ;;
+            08:0*) echo "mode=publish" >> "$GITHUB_OUTPUT" ;;
+            *) echo "mode=none" >> "$GITHUB_OUTPUT" ;;
+          esac
+      - uses: actions/checkout@v4
+        if: steps.guard.outputs.mode != 'none'
+      - uses: actions/setup-node@v4
+        if: steps.guard.outputs.mode != 'none'
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+        if: steps.guard.outputs.mode != 'none'
+      - run: npm run digest -- --city parma --mode ${{ steps.guard.outputs.mode }}
+        if: steps.guard.outputs.mode != 'none'

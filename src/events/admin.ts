@@ -1,0 +1,145 @@
+// Admin bot: /sources, /preview, /addevent (guided), and the Включить/Отклонить buttons. Only ADMIN_TELEGRAM_ID is served.
+import type { Env } from "./types.ts";
+import type { Db } from "./db.ts";
+import { getState, inTx, setState } from "./db.ts";
+import { approveSource, confirmTerms, rejectSource } from "./discovery.ts";
+import { runDigest } from "./digest.ts";
+import { esc } from "./format.ts";
+import { upsertBatch } from "./ingest.ts";
+import { normalizeItem } from "./normalize.ts";
+import { MANUAL_SOURCE_NAME } from "./sources.ts";
+import { answerCallback, editMessage, sendMessage } from "./tg.ts";
+import { addDays, parseDay, romeDate, romeLocal } from "./time.ts";
+import type { City, SourceRow } from "./types.ts";
+
+type Update = {
+  message?: { chat: { id: number }; from?: { id: number }; text?: string };
+  callback_query?: { id: string; from: { id: number }; data?: string; message?: { chat: { id: number }; message_id: number } };
+};
+type Ctx = { db: Db; env: Env; f?: typeof fetch; now?: Date };
+
+const isAdmin = (env: Env, id?: number) => !!id && !!env.ADMIN_TELEGRAM_ID && String(id) === String(env.ADMIN_TELEGRAM_ID).trim();
+
+export async function sourcesText(db: Db): Promise<string> {
+  const r = await db.query(
+    `SELECT city, name, status, enabled, terms_checked_at, robots_ok, last_run_at, last_run_status, events_30d FROM event_sources WHERE kind <> 'manual' ORDER BY city, trust_rank, name`,
+  );
+  if (!r.rows.length) return "Источников нет. Запустите npm run events:seed.";
+  return r.rows
+    .map((s) => {
+      const flags = [s.enabled ? "вкл" : "выкл", s.terms_checked_at ? "условия ✓" : "условия ✗", s.robots_ok === false ? "robots ✗" : ""].filter(Boolean).join(", ");
+      const last = s.last_run_at ? `${romeDate(new Date(s.last_run_at))} ${s.last_run_status}` : "не запускался";
+      return `<b>${esc(s.name)}</b> (${s.city}) — ${s.status}; ${flags}\n   последний: ${last}; событий за 30 дн: ${s.events_30d}`;
+    })
+    .join("\n");
+}
+
+// ---- /addevent ---------------------------------------------------------------------------------------
+const STEPS = ["title", "date", "time", "place", "price", "url"] as const;
+type Step = (typeof STEPS)[number];
+const PROMPTS: Record<Step, string> = {
+  title: "Название события?",
+  date: "Дата? (ГГГГ-ММ-ДД или ДД.ММ.ГГГГ)",
+  time: "Время? (ЧЧ:ММ, или «-» если неизвестно)",
+  place: "Место?",
+  price: "Цена? (например «бесплатно», «€12», «-» если неизвестна)",
+  url: "Ссылка? (или «-»)",
+};
+type Dialog = { step: Step; city: City; data: Partial<Record<Step, string>> };
+
+export function parseDateInput(s: string): string | null {
+  const t = s.trim();
+  let m = t.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) {
+    const d = t.match(/^(\d{1,2})[./](\d{1,2})[./](\d{4})$/);
+    if (d) m = [t, d[3], d[2].padStart(2, "0"), d[1].padStart(2, "0")] as unknown as RegExpMatchArray;
+  }
+  if (!m) return null;
+  const iso = `${m[1]}-${m[2]}-${m[3]}`;
+  const p = parseDay(iso);
+  return Number.isNaN(p.getTime()) || romeDate(p) !== iso ? null : iso;
+}
+
+export async function saveManualEvent(db: Db, city: City, d: Partial<Record<Step, string>>, now: Date): Promise<{ ok: true; id: string | null } | { ok: false; reason: string }> {
+  const iso = parseDateInput(d.date ?? "");
+  if (!iso) return { ok: false, reason: "неверная дата" };
+  const time = d.time && /^\d{1,2}:\d{2}$/.test(d.time.trim()) ? d.time.trim().padStart(5, "0") : null;
+  const srcRow = (await db.query("SELECT * FROM event_sources WHERE city = $1 AND name = $2", [city, MANUAL_SOURCE_NAME])).rows[0] as SourceRow | undefined;
+  if (!srcRow) return { ok: false, reason: "нет источника Manual: запустите events:seed" };
+  const dash = (v?: string) => (v && v.trim() !== "-" ? v.trim() : null);
+  const verdict = normalizeItem(
+    { title: d.title ?? "", start: time ? `${iso}T${time}` : iso, place: dash(d.place), priceText: dash(d.price), url: dash(d.url), sourceUrl: "manual", timeInText: time ? true : undefined },
+    { city, domain: null, fetchMethod: "manual" },
+    { from: addDays(now, -1), to: addDays(now, 3 * 365) },
+    now,
+  );
+  if (!verdict.ok) return { ok: false, reason: verdict.reason };
+  const res = await inTx(db, (q) => upsertBatch(q, srcRow, null, [{ ev: verdict.event, raw: { title: verdict.event.title, start: verdict.event.startAt.toISOString(), sourceUrl: "manual" } }]));
+  void res;
+  return { ok: true, id: null };
+}
+
+async function advance(c: Ctx, chat: number, text: string, dlg: Dialog) {
+  dlg.data[dlg.step] = text.trim();
+  const next = STEPS[STEPS.indexOf(dlg.step) + 1];
+  if (next) {
+    dlg.step = next;
+    await setState(c.db, `dialog:${chat}`, dlg);
+    return sendMessage(chat, PROMPTS[next], undefined, c.env, c.f);
+  }
+  await c.db.query("DELETE FROM app_state WHERE key = $1", [`dialog:${chat}`]);
+  const r = await saveManualEvent(c.db, dlg.city, dlg.data, c.now ?? new Date());
+  return sendMessage(chat, r.ok ? "Сохранено (источник manual, приоритет 0)." : `Не сохранено: ${esc(r.reason)}`, undefined, c.env, c.f);
+}
+
+export async function handleUpdate(u: Update, c: Ctx): Promise<void> {
+  const cb = u.callback_query;
+  if (cb) {
+    if (!isAdmin(c.env, cb.from.id)) return void (await answerCallback(cb.id, "Нет доступа", c.env, c.f));
+    const [ns, action, id] = (cb.data ?? "").split(":");
+    if (ns !== "src" || !id) return void (await answerCallback(cb.id, undefined, c.env, c.f));
+    const chat = cb.message?.chat.id ?? Number(c.env.ADMIN_TELEGRAM_ID);
+    const edit = (t: string) => (cb.message ? editMessage(chat, cb.message.message_id, t, c.env, c.f) : sendMessage(chat, t, undefined, c.env, c.f));
+    if (action === "approve") {
+      const s = await approveSource(c.db, id);
+      await answerCallback(cb.id, s ? "Включено" : "Уже обработано", c.env, c.f);
+      if (s) await sendMessage(chat, `«${esc(s.name)}» включён. Вы проверили robots.txt и условия использования сайта?`, [[{ text: "Да, проверила", callback_data: `src:terms:${id}` }, { text: "Нет, пока нет", callback_data: `src:termsno:${id}` }]], c.env, c.f);
+    } else if (action === "terms") {
+      const ok = await confirmTerms(c.db, id);
+      await answerCallback(cb.id, ok ? "Записано" : "Не найдено", c.env, c.f);
+      if (ok) await edit("Условия подтверждены: источник будет опрашиваться.");
+    } else if (action === "termsno") {
+      await answerCallback(cb.id, undefined, c.env, c.f);
+      await edit("Ок. Источник включён, но не опрашивается, пока не подтверждены условия (кнопка в /sources появится позже).");
+    } else if (action === "reject") {
+      const ok = await rejectSource(c.db, id);
+      await answerCallback(cb.id, ok ? "Отклонено" : "Уже обработано", c.env, c.f);
+      if (ok) await edit("Источник отклонён и больше не опрашивается.");
+    }
+    return;
+  }
+
+  const m = u.message;
+  if (!m?.text || !isAdmin(c.env, m.from?.id)) return; // everyone else is ignored silently
+  const chat = m.chat.id;
+  const text = m.text.trim();
+  const cmd = text.split(/[\s@]/)[0];
+  if (cmd === "/sources") return void (await sendMessage(chat, await sourcesText(c.db), undefined, c.env, c.f));
+  if (cmd === "/preview") {
+    const out = await runDigest(c.db, "parma", { mode: "preview", env: c.env, fetchImpl: c.f, now: c.now });
+    if (out.status !== "preview") await sendMessage(chat, `Превью: ${esc(out.status)}${out.reason ? ` (${esc(out.reason)})` : ""}`, undefined, c.env, c.f);
+    return;
+  }
+  if (cmd === "/cancel") {
+    await c.db.query("DELETE FROM app_state WHERE key = $1", [`dialog:${chat}`]);
+    return void (await sendMessage(chat, "Отменено.", undefined, c.env, c.f));
+  }
+  if (cmd === "/addevent") {
+    await setState(c.db, `dialog:${chat}`, { step: "title", city: "parma", data: {} } satisfies Dialog);
+    return void (await sendMessage(chat, `Добавляем событие в Парму. /cancel — отмена.\n${PROMPTS.title}`, undefined, c.env, c.f));
+  }
+  const dlg = await getState<Dialog>(c.db, `dialog:${chat}`);
+  if (dlg && !text.startsWith("/")) await advance(c, chat, text, dlg);
+}
+// romeLocal re-exported for tests that build dates
+export { romeLocal };
