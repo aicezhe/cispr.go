@@ -1,0 +1,26 @@
+{
+  "city": "parma",
+  "venues": [
+    { "name": "Discoteca SottoSopra", "address": "Via Emilio Lepido 47/C, 43100 Parma", "website": null, "kind_detail": "disco", "members_only": false, "outside_city": false },
+    { "name": "Astrolabio Dinner Club", "address": "Strada Antonio Zarotto 86, 43123 Parma", "website": null, "kind_detail": "dinner_club", "members_only": false, "outside_city": false },
+    { "name": "Mab GATE", "address": "Via Renzo del Chicca 4/B, Parma", "website": null, "kind_detail": "disco", "members_only": false, "outside_city": false },
+    { "name": "El Dorado Disco Club", "address": "Via Marco Emilio Lepido 227, Parma", "website": null, "kind_detail": "disco", "members_only": false, "outside_city": false },
+    { "name": "Sound Cafe'", "address": "Via La Spezia 261, 43126 Parma", "website": "https://soundcafeparma.it", "kind_detail": "restaurant_disco", "members_only": false, "outside_city": false },
+    { "name": "Campus Industry", "address": "Largo Simonini, Parma", "website": null, "kind_detail": "live", "members_only": false, "outside_city": false },
+    { "name": "Club 500", "address": "Viale Europa 106, Parma", "website": null, "kind_detail": "disco", "members_only": false, "outside_city": false },
+    { "name": "Gavanasa Club", "address": "Strada Farini 22/A, Parma", "website": null, "kind_detail": "disco", "members_only": false, "outside_city": false },
+    { "name": "Powstar Cinema Club", "aliases": ["ARCI PWCC"], "address": "Strada Vallazza 36, Parma", "website": null, "kind_detail": "arci", "members_only": true, "outside_city": false },
+    { "name": "ARCI Pulp", "address": "Via Monte Sporno 18, Parma", "website": null, "kind_detail": "arci", "members_only": true, "outside_city": false },
+    { "name": "Dancing Sala Capitol", "address": "Via Roma 89, 43100 Parma", "website": null, "kind_detail": "disco", "members_only": false, "outside_city": false },
+    { "name": "Fuori Orario", "address": "Via Don Minzoni 96/B, 42043 Taneto di Gattatico (RE)", "website": "https://fuoriorariotaneto.com", "kind_detail": "live", "members_only": true, "outside_city": true },
+    { "name": "Bebop", "address": "Piazza Miodini 10, Felino (PR)", "website": null, "kind_detail": "disco", "members_only": false, "outside_city": true },
+    { "name": "Circolo Arci Amici Colombofili", "address": null, "website": null, "kind_detail": "arci", "members_only": true, "outside_city": false },
+    { "name": "Ratafià", "address": null, "website": null, "kind_detail": "disco", "members_only": false, "outside_city": false },
+    { "name": "Bread Parma", "address": null, "website": null, "kind_detail": "disco", "members_only": false, "outside_city": false },
+    { "name": "Dadaumpa", "address": null, "website": null, "kind_detail": "disco", "members_only": false, "outside_city": false },
+    { "name": "Mu Parma", "address": null, "website": null, "kind_detail": "disco", "members_only": false, "outside_city": false },
+    { "name": "BANG Club", "address": null, "website": null, "kind_detail": "disco", "members_only": false, "outside_city": false },
+    { "name": "ColonneVentotto", "address": null, "website": null, "kind_detail": "disco", "members_only": false, "outside_city": false },
+    { "name": "Circolo Il Castello", "address": null, "website": null, "kind_detail": "disco", "members_only": false, "outside_city": false }
+  ]
+}

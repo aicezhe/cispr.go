@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { flag, pool } from "./_events-env.mjs";
 import { seedSources } from "../src/events/seed.ts";
 import { seedVenues } from "../src/events/venues.ts";
+import { seedClubs } from "../src/events/clubs.ts";
+import { existsSync } from "node:fs";
 import { formatBackfill, seedDescribeStep } from "../src/events/backfill.ts";
 import { formatPrices, seedPriceStep } from "../src/events/priceBackfill.ts";
 
@@ -11,6 +13,11 @@ try {
   for (const city of ["parma"]) {
     const file = JSON.parse(readFileSync(new URL(`../data/venues_${city}.json`, import.meta.url), "utf8"));
     console.log(`venues ${city}:`, await seedVenues(db, file));
+    const clubsFile = new URL(`../data/clubs_${city}.json`, import.meta.url);
+    if (existsSync(clubsFile)) {
+      const c = await seedClubs(db, JSON.parse(readFileSync(clubsFile, "utf8")));
+      console.log(`clubs ${city}:`, { total: c.total, created: c.created, updated: c.updated, unchanged: c.unchanged }, c.merged.length ? { merged: c.merged } : "", c.conflicts.length ? { conflicts: c.conflicts } : "");
+    }
     // grounded descriptions for what the seed brought in (only with ANTHROPIC_API_KEY; skip with --no-describe)
     const rep = await seedDescribeStep(db, { city, noDescribe: flag("no-describe") });
     if (rep) console.log("\n" + formatBackfill(rep));

@@ -36,6 +36,14 @@ export const BY_USERS = "👥 от участников";
 const mark = (e: DigestEvent) => (e.byUsers ? ` · ${BY_USERS}` : "");
 export const TG_LIMIT = 4096;
 
+/** A club venue card (admin /venue and /venues clubs): 🪩, kind, address, site, and the two labels. Nothing else is claimed. */
+export const MEMBERS_ONLY_LABEL = "только для членов Arci";
+export const OUTSIDE_CITY_LABEL = "за городом";
+export function clubCard(v: { name: string; address?: string | null; website?: string | null; kind_label?: string | null; members_only?: boolean; outside_city?: boolean; id?: string }): string {
+  const tags = [v.kind_label, v.members_only ? MEMBERS_ONLY_LABEL : "", v.outside_city ? OUTSIDE_CITY_LABEL : ""].filter(Boolean).join(" · ");
+  return [`${EMOJI.club} <b>${esc(v.name)}</b>${v.id ? ` <code>${String(v.id).slice(0, 8)}</code>` : ""}`, tags ? esc(tags) : "", v.address ? `📍 ${esc(v.address)}` : "", v.website ? esc(v.website) : ""].filter(Boolean).join("\n");
+}
+
 export const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const escAttr = (s: string) => esc(s).replace(/"/g, "&quot;");
 
