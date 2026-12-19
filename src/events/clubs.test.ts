@@ -163,3 +163,41 @@ test("/addvenue is registered as a hidden admin command", () => {
   const c = COMMANDS.find((x) => x.name === "addvenue");
   assert.equal(c?.kind, "admin_hidden");
 });
+
+// ---- Milano --------------------------------------------------------------------------------------
+const milano = file("milano");
+test("clubs_milano.json is valid: 19 venues, 15 with an address, 4 without; flags as in the brief", () => {
+  assert.deepEqual(validateClubFile(milano), []);
+  assert.equal(milano.city, "milano");
+  assert.equal(milano.venues.length, 19);
+  assert.deepEqual(milano.venues.filter((v) => v.address === null).map((v) => v.name).sort(), ["Apollo", "Hollywood", "Santeria Toscana 31", "Super Club"]);
+  assert.deepEqual(milano.venues.filter((v) => v.members_only).map((v) => v.name).sort(), ["Arci Bellezza", "Circolo Magnolia", "La Scighera"]);
+  assert.deepEqual(milano.venues.filter((v) => v.outside_city).map((v) => v.name), ["Circolo Magnolia"]);
+  const kinds = Object.fromEntries(milano.venues.map((v) => [v.name, v.kind_detail]));
+  assert.deepEqual([kinds["Amnesia Milano"], kinds["Tempio del Futuro Perduto"], kinds["Bobino Milano"], kinds["Blue Note Milano"], kinds["Fabrique"]], ["techno", "cultural_center", "dinner_club", "jazz", "live"]);
+  assert.equal(milano.venues.find((v) => v.name === "VOLT")!.website, "https://voltclub.it");
+  assert.equal(milano.venues.find((v) => v.name === "The Club Milano")!.website, "https://theclubmilano.com");
+});
+
+test("milano seed: 19 rows in city milano, Parma untouched, merge with an existing row, idempotent; /venues clubs milano", { skip }, async () => {
+  await h.db.query("DELETE FROM venues");
+  await seedClubs(h.db, parma);
+  await h.db.query("INSERT INTO venues (city, name, type, address) VALUES ('milano', 'Volt', 'club', NULL), ('milano', 'Plastic', 'club', 'Viale Umbria 120')");
+  const r = await seedClubs(h.db, milano);
+  assert.deepEqual([r.total, r.created, r.updated, r.unchanged, r.conflicts.length], [19, 17, 2, 0, 0]);
+  assert.deepEqual(r.merged.map((m) => m.existing).sort(), ["Plastic", "Volt"]);
+  const rows = await clubs("milano");
+  assert.equal(rows.length, 19);
+  assert.equal(rows.find((x) => x.name === "VOLT").website, "https://voltclub.it");
+  assert.equal(rows.find((x) => x.name === "Circolo Magnolia").outside_city, true);
+  assert.equal(rows.find((x) => x.name === "Super Club").address, null);
+  assert.equal((await clubs("parma")).length, 21);
+  const again = await seedClubs(h.db, milano);
+  assert.deepEqual([again.created, again.updated, again.unchanged], [0, 0, 19]);
+  const t = tg();
+  await handleUpdate(msg("/venues clubs milano"), { db: h.db, env: ENV, f: t.f });
+  const all = t.sent.join("\n");
+  assert.match(all, /Клубы · milano: 19/);
+  assert.match(all, /Circolo Magnolia[\s\S]*только для членов Arci · за городом/);
+  assert.doesNotMatch(all, /Fuori Orario/);
+});

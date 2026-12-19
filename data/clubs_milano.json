@@ -1,0 +1,24 @@
+{
+  "city": "milano",
+  "venues": [
+    { "name": "Amnesia Milano", "address": "Via Alfonso Gatto, Milano", "website": null, "kind_detail": "techno", "members_only": false, "outside_city": false },
+    { "name": "Tunnel Club", "address": "Via Giovanni Battista Sammartini 30, 20125 Milano", "website": null, "kind_detail": "techno", "members_only": false, "outside_city": false },
+    { "name": "Tempio del Futuro Perduto", "address": "Via Luigi Nono 9/7, 20154 Milano", "website": null, "kind_detail": "cultural_center", "members_only": false, "outside_city": false },
+    { "name": "VOLT", "address": "Via Molino delle Armi 16, 20123 Milano", "website": "https://voltclub.it", "kind_detail": "techno", "members_only": false, "outside_city": false },
+    { "name": "Alcatraz", "address": "Via Valtellina 25, Milano", "website": null, "kind_detail": "disco", "members_only": false, "outside_city": false },
+    { "name": "Fabrique", "address": "Via Gaudenzio Fantoli 9, 20138 Milano", "website": null, "kind_detail": "live", "members_only": false, "outside_city": false },
+    { "name": "The Club Milano", "address": "Corso Garibaldi 97, 20121 Milano", "website": "https://theclubmilano.com", "kind_detail": "disco", "members_only": false, "outside_city": false },
+    { "name": "Bobino Milano", "address": "Piazzale Stazione Genova 4, 20144 Milano", "website": null, "kind_detail": "dinner_club", "members_only": false, "outside_city": false },
+    { "name": "Rocket", "address": "Alzaia Naviglio Grande 98, Milano", "website": null, "kind_detail": "techno", "members_only": false, "outside_city": false },
+    { "name": "Magazzini Generali", "address": "Via Pietrasanta 14, Milano", "website": null, "kind_detail": "disco", "members_only": false, "outside_city": false },
+    { "name": "Plastic", "address": "Viale Umbria 120, Milano", "website": null, "kind_detail": "disco", "members_only": false, "outside_city": false },
+    { "name": "Circolo Magnolia", "address": "Via Circonvallazione Idroscalo 41, Segrate (MI)", "website": null, "kind_detail": "live", "members_only": true, "outside_city": true },
+    { "name": "Arci Bellezza", "address": "Via Giovanni Bellezza 16/A, 20136 Milano", "website": null, "kind_detail": "arci", "members_only": true, "outside_city": false },
+    { "name": "La Scighera", "address": "Via Giuseppe Candiani 131, Milano", "website": null, "kind_detail": "arci", "members_only": true, "outside_city": false },
+    { "name": "Blue Note Milano", "address": "Via Pietro Borsieri 37, 20159 Milano", "website": null, "kind_detail": "jazz", "members_only": false, "outside_city": false },
+    { "name": "Santeria Toscana 31", "address": null, "website": null, "kind_detail": "live", "members_only": false, "outside_city": false },
+    { "name": "Hollywood", "address": null, "website": null, "kind_detail": "disco", "members_only": false, "outside_city": false },
+    { "name": "Apollo", "address": null, "website": null, "kind_detail": "disco", "members_only": false, "outside_city": false },
+    { "name": "Super Club", "address": null, "website": null, "kind_detail": "disco", "members_only": false, "outside_city": false }
+  ]
+}

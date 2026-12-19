@@ -27,6 +27,11 @@ try {
     if (prices) console.log("\n" + formatPrices(prices));
     else console.log(flag("no-prices") ? "prices: skipped (--no-prices)" : "prices: skipped (no ANTHROPIC_API_KEY)");
   }
+  // cities with night clubs but no venue registry yet
+  for (const city of ["milano"]) {
+    const c = await seedClubs(db, JSON.parse(readFileSync(new URL(`../data/clubs_${city}.json`, import.meta.url), "utf8")));
+    console.log(`clubs ${city}:`, { total: c.total, created: c.created, updated: c.updated, unchanged: c.unchanged }, c.merged.length ? { merged: c.merged } : "", c.conflicts.length ? { conflicts: c.conflicts } : "");
+  }
 } finally {
   await db.end();
 }
