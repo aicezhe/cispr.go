@@ -43,6 +43,7 @@ export type TelegramUser = {
   username?: string;
   photo_url?: string;
   language_code?: string;
+  allows_write_to_pm?: boolean; // the user let the bot write to them (part of the signed initData)
 };
 
 // https://core.telegram.org/bots/webapps#validating-data-received-via-the-mini-app
@@ -85,19 +86,23 @@ export type ProfileRow = {
   photo_url: string | null;
   language_code: string | null;
   bio: string | null;
+  can_receive_bot_messages: boolean;
 };
 
-export const PROFILE_COLUMNS = "id, username, first_name, photo_url, language_code, bio";
+export const PROFILE_COLUMNS = "id, username, first_name, photo_url, language_code, bio, can_receive_bot_messages";
 
 export async function upsertProfile(u: TelegramUser): Promise<ProfileRow> {
   const { rows } = await query<ProfileRow>(
-    `INSERT INTO profiles (telegram_id, username, first_name, photo_url, language_code)
-     VALUES ($1, $2, $3, $4, $5)
+    `INSERT INTO profiles (telegram_id, username, first_name, photo_url, language_code, can_receive_bot_messages)
+     VALUES ($1, $2, $3, $4, $5, $6)
      ON CONFLICT (telegram_id) DO UPDATE
        SET username = EXCLUDED.username, first_name = EXCLUDED.first_name,
-           photo_url = EXCLUDED.photo_url, language_code = EXCLUDED.language_code, updated_at = now()
+           photo_url = EXCLUDED.photo_url, language_code = EXCLUDED.language_code, updated_at = now(),
+           -- never switched off here (only a failed delivery does that); switched on only if the bot is not known to be blocked
+           can_receive_bot_messages = profiles.can_receive_bot_messages
+             OR (EXCLUDED.can_receive_bot_messages AND profiles.bot_unreachable_at IS NULL)
      RETURNING ${PROFILE_COLUMNS}`,
-    [u.id, u.username ?? null, u.first_name, u.photo_url ?? null, u.language_code ?? null],
+    [u.id, u.username ?? null, u.first_name, u.photo_url ?? null, u.language_code ?? null, u.allows_write_to_pm === true],
   );
   return rows[0];
 }

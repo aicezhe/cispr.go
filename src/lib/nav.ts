@@ -12,6 +12,7 @@ export const TAB_PATHS = ["/", "/my", "/chats", "/profile"];
 // stack of length 1, so "back" there must go Home instead of doing nothing.
 let stack: string[] = [];
 let popped = false;
+let replaceTarget: string | null = null; // this path will REPLACE the current history entry (router.replace)
 
 if (typeof window !== "undefined") {
   // popstate fires for back/forward (and router.back()) before the new screen renders.
@@ -35,10 +36,23 @@ export function commitNavigation(path: string) {
     if (popped) {
       stack.pop();
       if (stack.at(-1) !== path) stack = [path];
-    } else stack.push(path);
+    } else {
+      if (replaceTarget === path) {
+        stack.pop();
+        replaceTarget = null;
+      }
+      stack.push(path);
+    }
   }
   popped = false;
 }
+
+// Call right before router.replace(): the history entry is swapped, not added, so the stack must be too.
+// (Otherwise a deep link that redirects would look like it has a screen to go back to.)
+// Tied to the destination: the screen that is on display right now may still commit after this call.
+export const markReplace = (to: string) => {
+  replaceTarget = to;
+};
 
 export const canGoBack = () => stack.length > 1;
 

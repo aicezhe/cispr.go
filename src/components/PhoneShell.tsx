@@ -7,6 +7,7 @@ import { TAB_PATHS } from "@/lib/nav";
 import { tg } from "@/lib/telegram";
 import { useGoBack } from "@/lib/useBack";
 import { useStore } from "@/lib/store";
+import { TelegramBootstrap } from "./TelegramBootstrap";
 import { Icon, IconName } from "./Icon";
 import { Button } from "./ui";
 
@@ -67,6 +68,7 @@ export function PhoneShell({ children }: { children: React.ReactNode }) {
     <div className="flex min-h-dvh justify-center">
       <div className="relative flex h-dvh w-full max-w-[430px] flex-col overflow-hidden bg-page md:border-x md:border-line">
         <TelegramBackButton path={path} />
+        <TelegramBootstrap />
         <main className="no-scrollbar relative flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain pt-[env(safe-area-inset-top)]">
           {auth.status === "loading" && <Splash />}
           {auth.status === "error" && <SignInError message={auth.message} onRetry={retryAuth} />}

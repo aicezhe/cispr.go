@@ -7,9 +7,10 @@ import { ApiError, api, useApi } from "@/lib/api";
 import { useStore } from "@/lib/store";
 import { defaultLocal, romeLocalToIso } from "@/lib/time";
 import { haptic } from "@/lib/telegram";
+import { markReplace } from "@/lib/nav";
 import { useBackHandler } from "@/lib/useBack";
 import { Icon } from "@/components/Icon";
-import { Button, Header, Option, Pill, Skeleton, WizardProgress } from "@/components/ui";
+import { Button, Header, Option, Skeleton, WizardProgress } from "@/components/ui";
 
 const TITLES = ["Какая встреча?", "Детали встречи", "Всё верно?"];
 const inputCls = "w-full rounded-2xl border border-line bg-cream px-4 text-sm outline-none placeholder:text-muted focus:border-navy";
@@ -51,6 +52,7 @@ export default function Create() {
   const [min, setMin] = useState(2);
   const [max, setMax] = useState(4);
   const [openedAt] = useState(() => Date.now()); // "future" is judged against when the form was opened; the server checks again
+  const [inviteAfter, setInviteAfter] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -111,13 +113,13 @@ export default function Create() {
           description: description.trim() || null,
           minPeople: min,
           maxPeople: max,
-          invites: [], // invitations come in a later task
         },
       });
       haptic("success");
       showToast("Встреча опубликована");
       await refreshMine();
-      router.replace(`/meetups/${id}`);
+      markReplace(`/meetups/${id}`);
+      router.replace(`/meetups/${id}${inviteAfter ? "?invite=1" : ""}`);
     } catch (e) {
       haptic("error");
       setError(e instanceof ApiError ? e.message : "Не получилось создать встречу");
@@ -228,14 +230,21 @@ export default function Create() {
             </div>
             {description.trim() && <p className="whitespace-pre-line text-sm leading-relaxed text-muted">{description.trim()}</p>}
 
-            {/* PLACEHOLDER: the invitation block is built in the next task. No input here on purpose. */}
-            <div data-slot="invitations" className="rounded-3xl border border-dashed border-gold/60 p-5">
-              <div className="mb-1 flex items-center justify-between">
-                <span className="font-serif text-lg">Пригласить друзей</span>
-                <Pill tone="gold">Скоро</Pill>
-              </div>
-              <p className="text-sm leading-relaxed text-muted">Здесь появится приглашение через Telegram. Пока опубликуйте встречу, а друзья смогут найти её в «Готовых встречах».</p>
-            </div>
+            {/* Invitations need the meetup to exist (the link contains its id), so they open right after publishing. */}
+            <button
+              role="switch"
+              aria-checked={inviteAfter}
+              onClick={() => setInviteAfter(!inviteAfter)}
+              className="press flex w-full items-center justify-between gap-4 rounded-3xl border border-line bg-cream p-5 text-left"
+            >
+              <span>
+                <span className="block font-serif text-lg">Пригласить друзей</span>
+                <span className="block text-xs leading-relaxed text-muted">После публикации откроется выбор друзей в Telegram</span>
+              </span>
+              <span className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${inviteAfter ? "bg-navy" : "bg-line"}`}>
+                <span className="absolute left-0.5 top-0.5 h-6 w-6 rounded-full bg-cream shadow transition-transform" style={{ transform: `translateX(${inviteAfter ? 20 : 0}px)` }} />
+              </span>
+            </button>
 
             {error && <p className="text-sm text-gold">{error}</p>}
           </div>

@@ -5,7 +5,7 @@ import { text } from "@/server/validate";
 import type { Profile } from "@/lib/data";
 
 const toProfile = (r: ProfileRow): Profile => ({
-  id: r.id, username: r.username, firstName: r.first_name, photoUrl: r.photo_url, languageCode: r.language_code, bio: r.bio,
+  id: r.id, username: r.username, firstName: r.first_name, photoUrl: r.photo_url, languageCode: r.language_code, bio: r.bio, canReceiveBotMessages: r.can_receive_bot_messages,
 });
 
 export const GET = handle(async (req) => toProfile(await requireViewer(req)));

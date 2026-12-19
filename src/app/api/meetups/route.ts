@@ -1,7 +1,7 @@
 import { requireViewer } from "@/server/auth";
 import { handle, readJson, uuid, HttpError } from "@/server/http";
 import { createMeetup, readyMeetups } from "@/server/meetups";
-import { activity, int, invites, text } from "@/server/validate";
+import { activity, int, text } from "@/server/validate";
 
 export const GET = handle(async (req) => {
   const me = await requireViewer(req);
@@ -23,7 +23,6 @@ export const POST = handle(async (req) => {
     description: text(b.description, 500),
     minPeople: int(b.minPeople, "Минимум людей", 2, 30),
     maxPeople: int(b.maxPeople, "Максимум людей", 2, 30),
-    invites: invites(b.invites),
   });
   return { id };
 });

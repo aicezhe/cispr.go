@@ -27,6 +27,7 @@ export type Profile = {
   photoUrl: string | null;
   languageCode: string | null;
   bio: string | null;
+  canReceiveBotMessages: boolean; // the bot may write to this user (invitations by bot message)
 };
 
 export type Place = {
@@ -60,6 +61,8 @@ export type Meetup = {
   myInvites: string[]; // Telegram usernames I invited (only mine are ever sent to the client)
   joined: boolean; // is the current user a participant
   isCreator: boolean;
+  // An invitation addressed to me (from the "Пригласить" flow), if any.
+  myInvitation: { status: "pending" | "accepted" | "declined"; inviter: string } | null;
 };
 
 export const seatsTaken = (m: Meetup) => m.participants.length + m.invitesCount;

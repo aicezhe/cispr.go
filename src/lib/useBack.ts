@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { canGoBack, getBackHandler, setBackHandler } from "./nav";
+import { canGoBack, getBackHandler, markReplace, setBackHandler } from "./nav";
 
 // One "back" for everything: header arrow, Telegram BackButton, browser back.
 // Order: a screen's own step handler -> real history -> Home (deep links have no history).
@@ -12,7 +12,10 @@ export function useGoBack() {
     const own = getBackHandler();
     if (own) return own();
     if (canGoBack()) router.back();
-    else router.replace("/");
+    else {
+      markReplace("/");
+      router.replace("/");
+    }
   }, [router]);
 }
 

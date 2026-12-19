@@ -1,12 +1,13 @@
 "use client";
 
-import { use, useState } from "react";
+import { use, useEffect, useState } from "react";
 import Link from "next/link";
-import { Meetup, activityLabel, formatWhen, meetupTitle, seatsFree, seatsTaken } from "@/lib/data";
+import { Meetup, activityLabel, formatWhen, isUpcoming, meetupTitle, seatsFree, seatsTaken } from "@/lib/data";
 import { api, useApi, ApiError } from "@/lib/api";
 import { useStore } from "@/lib/store";
 import { haptic } from "@/lib/telegram";
 import { Icon } from "@/components/Icon";
+import { InviteSheet } from "@/components/InviteSheet";
 import { Avatar, Button, Empty, ErrorBox, Header, Pill, Sheet, Skeleton } from "@/components/ui";
 
 // In Next 16 `params` is a Promise; React's `use()` unwraps it inside a client component.
@@ -16,6 +17,16 @@ export default function MeetupPage({ params }: { params: Promise<{ id: string }>
   const { refreshMine, showToast } = useStore();
   const [busy, setBusy] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
+  const [inviteOpen, setInviteOpen] = useState(false);
+
+  // After "Опубликовать" with the invite switch on, the create flow lands here with ?invite=1: open the sheet once.
+  const canInvite = !!m && (m.joined || m.isCreator) && isUpcoming(m) && m.status === "open";
+  useEffect(() => {
+    if (!canInvite || new URLSearchParams(window.location.search).get("invite") !== "1") return;
+    window.history.replaceState(null, "", window.location.pathname);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time reaction to the URL flag
+    setInviteOpen(true);
+  }, [canInvite]);
 
   if (error?.status === 404 || error?.status === 400)
     return (
@@ -61,6 +72,20 @@ export default function MeetupPage({ params }: { params: Promise<{ id: string }>
     }
   };
 
+  const decline = async () => {
+    setBusy(true);
+    try {
+      await api(`/api/meetups/${m.id}/invitation/decline`, { body: {} });
+      showToast("Приглашение отклонено");
+      reload();
+    } catch (e) {
+      showToast(e instanceof ApiError ? e.message : "Не получилось");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const invited = !m.joined && !closed && m.myInvitation?.status === "pending";
+
   const banner = m.status === "cancelled" ? "Встреча отменена" : closed ? "Встреча уже прошла" : null;
 
   return (
@@ -71,6 +96,13 @@ export default function MeetupPage({ params }: { params: Promise<{ id: string }>
           <Icon name={m.activityType} size={18} /> {activityLabel(m.activityType)}
         </span>
         <h1 className="mb-5 mt-3 font-serif text-3xl leading-tight">{meetupTitle(m)}</h1>
+        {invited && (
+          <p className="mb-4 rounded-3xl border border-gold/60 bg-cream p-4 text-sm leading-relaxed">
+            <span className="font-medium">{m.myInvitation!.inviter}</span> приглашает вас на эту встречу.
+            {fits ? " Нажмите «Вступить» или отклоните приглашение." : " К сожалению, мест уже нет."}
+          </p>
+        )}
+        {!closed && !m.joined && !fits && !invited && <p className="mb-4 rounded-3xl border border-dashed border-gold/60 p-4 text-sm text-muted">Все места заняты.</p>}
         {banner && <p className="mb-4 rounded-3xl border border-dashed border-gold/60 p-4 text-sm text-muted">{banner}</p>}
 
         <div className="divide-y divide-line rounded-3xl border border-line bg-cream">
@@ -132,6 +164,11 @@ export default function MeetupPage({ params }: { params: Promise<{ id: string }>
               <Button href={`/chats/${m.id}`}>
                 <Icon name="chat" size={18} /> Открыть чат группы
               </Button>
+              {canInvite && seatsFree(m) > 0 && (
+                <Button variant="ghost" onClick={() => setInviteOpen(true)}>
+                  <Icon name="send" size={18} /> Пригласить
+                </Button>
+              )}
               <button onClick={() => setConfirmLeave(true)} className="w-full py-2 text-xs text-muted">
                 Покинуть встречу
               </button>
@@ -141,10 +178,17 @@ export default function MeetupPage({ params }: { params: Promise<{ id: string }>
               <Button onClick={() => act("join")} disabled={!fits} busy={busy}>
                 {fits ? "Вступить" : "Мест нет"}
               </Button>
+              {invited && (
+                <button onClick={decline} disabled={busy} className="w-full py-2 text-xs text-muted">
+                  Отклонить приглашение
+                </button>
+              )}
             </>
           )}
         </div>
       )}
+
+      {canInvite && <InviteSheet meetup={m} open={inviteOpen} onClose={() => setInviteOpen(false)} />}
 
       <Sheet open={confirmLeave} onClose={() => setConfirmLeave(false)} title="Покинуть встречу?">
         <p className="mb-6 mt-2 text-sm leading-relaxed text-muted">

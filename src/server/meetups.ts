@@ -51,6 +51,7 @@ type MeetupRow = {
   id: string; activity_type: ActivityId; title: string | null; description: string | null;
   scheduled_at: Date; min_people: number; max_people: number; status: MeetupStatus; creator_id: string;
   creator: Person; place: PlaceRow & { startsAt?: string }; participants: Person[]; invites_count: number; my_invites: string[];
+  my_invitation: { status: "pending" | "accepted" | "declined"; inviter: string } | null;
 };
 
 // One query returns a meetup together with its place, participants and invite counts.
@@ -66,7 +67,10 @@ const SELECT = `
               WHERE mp.meetup_id = m.id AND mp.status = 'joined'), '[]'::jsonb) AS participants,
     (SELECT count(*)::int FROM meetup_invites i WHERE i.meetup_id = m.id) AS invites_count,
     COALESCE((SELECT jsonb_agg(i.telegram_username ORDER BY i.created_at)
-              FROM meetup_invites i WHERE i.meetup_id = m.id AND i.inviter_id = $1), '[]'::jsonb) AS my_invites
+              FROM meetup_invites i WHERE i.meetup_id = m.id AND i.inviter_id = $1), '[]'::jsonb) AS my_invites,
+    (SELECT jsonb_build_object('status', iv.status, 'inviter', ip.first_name)
+       FROM meetup_invitations iv JOIN profiles ip ON ip.id = iv.inviter_id
+      WHERE iv.meetup_id = m.id AND iv.invitee_id = $1) AS my_invitation
   FROM meetups m
   JOIN places p ON p.activity_type = m.activity_type AND p.id = m.activity_id
   JOIN profiles cr ON cr.id = m.creator_id`;
@@ -79,6 +83,7 @@ function toMeetup(r: MeetupRow, viewerId: string): Meetup {
     status: r.status, creatorId: r.creator_id, creator: r.creator, place,
     participants: r.participants, invitesCount: r.invites_count, myInvites: r.my_invites,
     joined: r.participants.some((p) => p.id === viewerId), isCreator: r.creator_id === viewerId,
+    myInvitation: r.my_invitation,
   };
 }
 
@@ -148,17 +153,6 @@ async function syncStatus(db: PoolClient, meetupId: string) {
   );
 }
 
-async function addInvites(db: PoolClient, meetupId: string, inviterId: string, usernames: string[]) {
-  for (const u of usernames) {
-    const r = await db.query(
-      `INSERT INTO meetup_invites (meetup_id, inviter_id, telegram_username) VALUES ($1, $2, $3)
-       ON CONFLICT (meetup_id, lower(telegram_username)) DO NOTHING`,
-      [meetupId, inviterId, u],
-    );
-    if (r.rowCount === 0) throw new HttpError(409, `@${u} уже есть в этой встрече`);
-  }
-}
-
 export type CreateInput = {
   activityType: ActivityId;
   placeId: string | null;
@@ -168,13 +162,11 @@ export type CreateInput = {
   description: string | null;
   minPeople: number;
   maxPeople: number;
-  invites: string[];
 };
 
 export async function createMeetup(viewerId: string, input: CreateInput): Promise<string> {
   if (input.scheduledAt.getTime() < Date.now() + 5 * 60_000) throw new HttpError(400, "Выберите время в будущем");
   if (input.minPeople > input.maxPeople) throw new HttpError(400, "Минимум не может быть больше максимума");
-  if (1 + input.invites.length > input.maxPeople) throw new HttpError(400, "Друзей больше, чем мест в группе");
 
   return inTransaction(async (db) => {
     let placeId = input.placeId;
@@ -195,13 +187,12 @@ export async function createMeetup(viewerId: string, input: CreateInput): Promis
     );
     const id = rows[0].id;
     await db.query("INSERT INTO meetup_participants (meetup_id, profile_id) VALUES ($1, $2)", [id, viewerId]);
-    await addInvites(db, id, viewerId, input.invites);
     await syncStatus(db, id);
     return id;
   });
 }
 
-export async function joinMeetup(viewerId: string, meetupId: string, invites: string[]) {
+export async function joinMeetup(viewerId: string, meetupId: string) {
   await inTransaction(async (db) => {
     // FOR UPDATE locks the meetup row, so two people joining the last seat at once cannot both succeed.
     const { rows } = await db.query<{ status: MeetupStatus; max_people: number; scheduled_at: Date }>(
@@ -215,14 +206,15 @@ export async function joinMeetup(viewerId: string, meetupId: string, invites: st
     const mine = await db.query("SELECT 1 FROM meetup_participants WHERE meetup_id = $1 AND profile_id = $2 AND status = 'joined'", [meetupId, viewerId]);
     if (mine.rowCount) throw new HttpError(409, "Вы уже в этой встрече");
 
-    if ((await seats(db, meetupId)) + 1 + invites.length > m.max_people) throw new HttpError(409, "Не хватает мест");
+    if ((await seats(db, meetupId)) + 1 > m.max_people) throw new HttpError(409, "Мест уже нет");
 
     await db.query(
       `INSERT INTO meetup_participants (meetup_id, profile_id) VALUES ($1, $2)
        ON CONFLICT (meetup_id, profile_id) DO UPDATE SET status = 'joined', joined_at = now()`,
       [meetupId, viewerId],
     );
-    await addInvites(db, meetupId, viewerId, invites);
+    // Joining answers an invitation addressed to me, if there is a pending one.
+    await db.query("UPDATE meetup_invitations SET status = 'accepted', responded_at = now() WHERE meetup_id = $1 AND invitee_id = $2 AND status = 'pending'", [meetupId, viewerId]);
     await syncStatus(db, meetupId);
   });
 }
