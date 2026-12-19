@@ -17,3 +17,17 @@ export const SUBMIT_TYPES: { id: ActivityId; label: string; category: Category }
 export const isActivityId = (v: unknown): v is ActivityId => SUBMIT_TYPES.some((t) => t.id === v);
 export const categoryForActivity = (id: ActivityId): Category => SUBMIT_TYPES.find((t) => t.id === id)!.category;
 export const activityLabelOf = (id: ActivityId): string => SUBMIT_TYPES.find((t) => t.id === id)!.label;
+
+// What the bot's type filter ("Все" + the seven types) matches among scraped/submitted events.
+// cafe, walk and board games have no event category: for them the bot shows meetups from "Готовые встречи" instead.
+const FILTER_CATEGORIES: Record<ActivityId, Category[]> = {
+  theater: ["theater", "exhibition"],
+  cinema: ["cinema"],
+  sport: ["sport"],
+  club: ["club", "music"],
+  cafe: [],
+  walk: [],
+  board_games: [],
+};
+export const categoriesForActivity = (id: ActivityId): Category[] => FILTER_CATEGORIES[id];
+export const MEETUP_FALLBACK_TYPES: ActivityId[] = ["cafe", "walk", "board_games"];

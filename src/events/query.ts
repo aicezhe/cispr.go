@@ -1,9 +1,10 @@
 // Public event queries: turns a chat message into "which city, which day". Rule-based, pure, no LLM, no I/O.
 // Everything a person might type is matched here, so the rules are easy to read and to extend (see the lists below).
+import type { ActivityId } from "./typeMap.ts";
 import type { City } from "./types.ts";
 
-export type Day = { kind: "day"; date: string; label: "today" | "tomorrow" | "date" } | { kind: "weekend"; dates: string[] };
-export type Parsed = { action: "answer"; city: City; day: Day } | { action: "help"; unknown?: true } | { action: "flow"; name: "suggest" | "myevents" } | { action: "ignore" };
+export type Day = { kind: "day"; date: string; label: "today" | "tomorrow" | "date" } | { kind: "weekend"; dates: string[] } | { kind: "week"; dates: string[] };
+export type Parsed = { action: "answer"; city: City; day: Day } | { action: "help"; unknown?: true } | { action: "flow"; name: "suggest" | "myevents" } | { action: "forget" } | { action: "ignore" };
 export type ChatType = "private" | "group" | "supergroup" | "channel";
 export type ParseCtx = { chatType: ChatType; botUsername?: string; today: string }; // today = "YYYY-MM-DD" in Rome
 
@@ -51,7 +52,7 @@ const WEEKDAYS: [number, string][] = [
 ];
 const WEEKDAY_RE = WEEKDAYS.map(([d, ws]) => [d, new RegExp(`${L}(?:${ws})${R}`, "u")] as const);
 
-function weekendDates(today: string): string[] {
+export function weekendDates(today: string): string[] {
   const d = dow(today);
   if (d === 6) return [today, addDays(today, 1)]; // Saturday: Sat + Sun
   if (d === 0) return [today]; // Sunday: Saturday is over, only today is left
@@ -60,6 +61,8 @@ function weekendDates(today: string): string[] {
 }
 export const dayOf = (date: string, today: string): Day =>
   date === today ? { kind: "day", date, label: "today" } : date === addDays(today, 1) ? { kind: "day", date, label: "tomorrow" } : { kind: "day", date, label: "date" };
+
+export const weekDates = (today: string): string[] => Array.from({ length: 7 }, (_, i) => addDays(today, i)); // today + the next 6 days
 
 // Returns the requested day, or null if the text names none.
 export function parseDay(text: string, today: string): Day | null {
@@ -80,6 +83,7 @@ export function parseDay(text: string, today: string): Day | null {
   if (new RegExp(`${L}(?:завтра|domani|tomorrow)${R}`, "u").test(t)) return dayOf(addDays(today, 1), today);
   if (new RegExp(`${L}(?:сегодня|oggi|today)${R}`, "u").test(t)) return dayOf(today, today);
   if (new RegExp(`${L}(?:выходн\\p{L}*|weekend|fine settimana)${R}`, "u").test(t)) return { kind: "weekend", dates: weekendDates(today) };
+  if (new RegExp(`${L}(?:недел[юеи]|week|settimana)${R}`, "u").test(t)) return { kind: "week", dates: weekDates(today) };
   for (const [d, re] of WEEKDAY_RE)
     if (re.test(t)) {
       const ahead = (d - dow(today) + 7) % 7; // "в пятницу" on a Friday = today
@@ -94,7 +98,7 @@ export const hasIntent = (text: string) => INTENT.test(norm(text));
 
 // Commands parseMessage has a case for. src/bot/commands.ts refuses to register anything outside this list;
 // query.test.ts checks the list against the switch below (every name here is parsed as known, anything else is `unknown`).
-export const PUBLIC_COMMANDS_HANDLED = ["events", "today", "tomorrow", "weekend", "suggest", "myevents", "start", "help"] as const;
+export const PUBLIC_COMMANDS_HANDLED = ["events", "today", "tomorrow", "weekend", "suggest", "myevents", "forget", "start", "help"] as const;
 
 // ---- the message itself
 export function parseMessage(raw: string, ctx: ParseCtx): Parsed {
@@ -123,6 +127,8 @@ export function parseMessage(raw: string, ctx: ParseCtx): Parsed {
         return { action: "answer", city, day: dayOf(addDays(ctx.today, 1), ctx.today) };
       case "weekend":
         return { action: "answer", city, day: { kind: "weekend", dates: weekendDates(ctx.today) } };
+      case "forget":
+        return priv ? { action: "forget" } : { action: "ignore" };
       case "suggest": // guided flows live in suggest.ts; handleUpdate routes these before handlePublic
       case "myevents":
         return priv ? { action: "flow", name: name.toLowerCase() as "suggest" | "myevents" } : { action: "ignore" };
@@ -145,3 +151,47 @@ export function parseMessage(raw: string, ctx: ParseCtx): Parsed {
   return { action: "answer", city: parseCity(body) ?? "parma", day: parseDay(body, ctx.today) ?? dayOf(ctx.today, ctx.today) };
 }
 const CITY_RE_ANY = new RegExp(`${L}(?:${CITY_WORDS.flatMap(([, w]) => w).join("|")})${R}`, "giu");
+
+
+// ---- the /events flow: which of city / day / type did the person already tell us?
+export type TypeChoice = ActivityId | "all";
+export type FlowQuery = { city: City | null; day: Day | null; type: TypeChoice | null };
+const TYPE_WORDS: [ActivityId, string][] = [
+  ["cafe", "кафе|кофе|кофейн\\p{L}*|bar|caffe|caffè"],
+  ["walk", "прогулк\\p{L}*|гулять|погулять|passeggiata"],
+  ["theater", "театр\\p{L}*|музе\\p{L}*|выставк\\p{L}*|teatro|museo|mostr\\p{L}*"],
+  ["cinema", "кино|фильм\\p{L}*|cinema|film"],
+  ["board_games", "настолк\\p{L}*|настольн\\p{L}*|board games?|giochi da tavolo"],
+  ["sport", "спорт\\p{L}*|sport"],
+  ["club", "клуб\\p{L}*|дискотек\\p{L}*|танц\\p{L}*|club|discoteca"],
+];
+const TYPE_RE = TYPE_WORDS.map(([t, ws]) => [t, new RegExp(`${L}(?:${ws})${R}`, "u")] as const);
+export function parseType(text: string): ActivityId | null {
+  const t = norm(text);
+  for (const [id, re] of TYPE_RE) if (re.test(t)) return id;
+  return null;
+}
+
+/**
+ * For a message parseMessage would answer: what it already names. Missing city or day makes the flow start at that step.
+ * /today /tomorrow /weekend preselect the day and still ask for the type; /events and free text that name city and day
+ * go straight to the result (type "all" unless a type word is present).
+ */
+export function parseEventsQuery(raw: string, ctx: ParseCtx): FlowQuery | null {
+  if (parseMessage(raw, ctx).action !== "answer") return null;
+  const text = raw.trim();
+  const cmd = text.match(/^\/([a-zA-Z_]+)(?:@(\w+))?(?:\s+([\s\S]*))?$/);
+  const bot = ctx.botUsername?.replace(/^@/, "").toLowerCase();
+  const name = cmd ? cmd[1].toLowerCase() : null;
+  const body = cmd ? (cmd[3] ?? "") : bot ? text.replace(new RegExp(`@${bot}${R}`, "giu"), " ") : text;
+  const city = parseCity(body);
+  const type = parseType(body);
+  let day: Day | null = null;
+  if (name === "today") day = dayOf(ctx.today, ctx.today);
+  else if (name === "tomorrow") day = dayOf(addDays(ctx.today, 1), ctx.today);
+  else if (name === "weekend") day = { kind: "weekend", dates: weekendDates(ctx.today) };
+  else day = parseDay(body, ctx.today);
+  const shortcut = name === "today" || name === "tomorrow" || name === "weekend";
+  const complete = !!city && !!day;
+  return { city, day, type: type ?? (shortcut ? null : name === "events" ? (complete ? "all" : null) : "all") };
+}

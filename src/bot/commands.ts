@@ -10,14 +10,18 @@ export type CommandKind = "public" | "hidden" | "admin" | "admin_hidden"; // adm
 export type CommandDef = { name: string; description: string; kind: CommandKind };
 
 export const COMMANDS: CommandDef[] = [
-  { name: "events", description: "События сегодня (можно: /events милан 25.12)", kind: "public" },
-  { name: "tomorrow", description: "События завтра", kind: "public" },
-  { name: "weekend", description: "События на выходных", kind: "public" },
-  { name: "suggest", description: "Предложить событие в афишу", kind: "public" },
-  { name: "myevents", description: "Мои предложенные события", kind: "public" },
+  // visible menu for everybody
+  { name: "events", description: "Найти события", kind: "public" },
+  { name: "suggest", description: "Предложить событие", kind: "public" },
+  { name: "myevents", description: "Мои события", kind: "public" },
+  { name: "help", description: "Помощь", kind: "public" },
+  // handled, but not in the menu: shortcuts start the /events flow with the day preselected
   { name: "today", description: "События сегодня", kind: "hidden" },
+  { name: "tomorrow", description: "События завтра", kind: "hidden" },
+  { name: "weekend", description: "События на выходных", kind: "hidden" },
+  { name: "forget", description: "Забыть выбранный город", kind: "hidden" },
   { name: "start", description: "Приветствие и справка", kind: "hidden" },
-  { name: "help", description: "Что умеет бот", kind: "hidden" },
+  // admin chat only
   { name: "sources", description: "Источники событий (админ)", kind: "admin" },
   { name: "venues", description: "Площадки и выставки (админ)", kind: "admin" },
   { name: "venue", description: "Одна площадка по id или названию (админ)", kind: "admin" },
