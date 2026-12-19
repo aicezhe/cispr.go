@@ -32,6 +32,18 @@ export async function sendAdmin(text: string, buttons?: Button[][], env: Env = p
   return sendMessage(id, text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"), buttons, env, f);
 }
 
+/** The same text without HTML: used when Telegram rejects the formatted version (the answer must never be lost). */
+export const toPlain = (html: string) => html.replace(/<[^>]*>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+const plainButtons = (b?: Button[][]) => b?.map((r) => r.filter((x) => x.callback_data)).filter((r) => r.length);
+export const sendPlain = (chatId: string | number, html: string, buttons?: Button[][], env?: Env, f?: typeof fetch) => {
+  const pb = plainButtons(buttons);
+  return tg<{ message_id: number }>("sendMessage", { chat_id: chatId, text: toPlain(html).slice(0, 4096), ...(pb?.length ? { reply_markup: { inline_keyboard: pb } } : {}) }, env, f);
+};
+export const editPlain = (chatId: string | number, messageId: number, html: string, env?: Env, f?: typeof fetch, buttons?: Button[][]) => {
+  const pb = plainButtons(buttons);
+  return tg("editMessageText", { chat_id: chatId, message_id: messageId, text: toPlain(html).slice(0, 4096), ...(pb?.length ? { reply_markup: { inline_keyboard: pb } } : {}) }, env, f);
+};
+
 export const answerCallback = (id: string, text?: string, env?: Env, f?: typeof fetch) => tg("answerCallbackQuery", { callback_query_id: id, text }, env, f);
 export const editMessage = (chatId: string | number, messageId: number, text: string, env?: Env, f?: typeof fetch, buttons?: Button[][]) =>
   tg("editMessageText", {

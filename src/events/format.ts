@@ -109,11 +109,24 @@ function weekendBlock(all: DigestEvent[], today: Date): string[] {
   ];
 }
 
+// A single line longer than a message (a long «Ещё: …» list) is cut at ", " so Telegram never gets "message is too long".
+function splitLong(line: string, limit: number): string[] {
+  if (line.length <= limit) return [line];
+  const out: string[] = [];
+  let cur = "";
+  for (const part of line.split(", ")) {
+    const next = cur ? cur + ", " + part : part;
+    if (next.length > limit - 1 && cur) { out.push(cur + ","); cur = part; } else cur = next;
+  }
+  if (cur) out.push(cur);
+  return out.flatMap((s) => (s.length > limit ? s.match(new RegExp(`[\\s\\S]{1,${limit}}`, "g")) ?? [s] : [s]));
+}
+
 // Never splits an event: messages break between lines only.
 export function splitLines(lines: string[], limit = TG_LIMIT): string[] {
   const out: string[] = [];
   let cur = "";
-  for (const l of lines) {
+  for (const piece of lines) for (const l of splitLong(piece, limit)) {
     const next = cur ? cur + "\n" + l : l;
     if (next.length > limit && cur) {
       out.push(cur);

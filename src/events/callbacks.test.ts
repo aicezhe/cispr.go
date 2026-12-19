@@ -23,7 +23,7 @@ const CITIES = ["parma", "milano", "bologna"];
 const CATS = ["theater", "music", "cinema", "exhibition", "market", "sport", "club", "family", "other"];
 
 let uid = 1000;
-function bot(f?: typeof fetch) {
+function bot(reject?: (method: string, body: any) => Response | null) {
   const id = ++uid; // a fresh user per bot: the 10-a-minute rate limit is tested elsewhere
   const calls: { method: string; body: any; ret?: number }[] = [];
   let next = 100;
@@ -32,10 +32,12 @@ function bot(f?: typeof fetch) {
     const body = JSON.parse(init.body);
     const ret = method === "sendMessage" ? next++ : undefined;
     calls.push({ method, body, ret });
+    const bad = reject?.(method, body);
+    if (bad) return bad;
     return new Response(JSON.stringify({ ok: true, result: { message_id: ret ?? body.message_id } }));
   }) as unknown as typeof fetch;
   let tick = 0;
-  const ctx = () => ({ db: h.db, env: ENV, f: f ?? fake, now: new Date(NOW.getTime() + 20_000 * tick++) });
+  const ctx = () => ({ db: h.db, env: ENV, f: fake, now: new Date(NOW.getTime() + 20_000 * tick++) });
   const last = () => [...calls].reverse().find((x) => (x.method === "sendMessage" || x.method === "editMessageText") && x.body.reply_markup);
   return {
     calls,
@@ -212,4 +214,30 @@ test("migrations missing (0008 / 0006): the log names the missing column or tabl
       assert.ok(logs2.some((l) => /relation "bot_user_prefs" does not exist/.test(l) && /npm run db:migrate/.test(l)), logs2.join("|"));
     } finally { h = saved; }
   } finally { await old.drop(); }
+});
+
+// ---- Telegram refusing the answer --------------------------------------------------------------------------------------
+import { splitLines, TG_LIMIT } from "./format.ts";
+test("Telegram rejects the formatted result: the reason is logged and the answer arrives as plain text", { skip }, async () => {
+  await seed();
+  const b = bot((method, body) =>
+    (method === "editMessageText" || method === "sendMessage") && body.parse_mode === "HTML" && /Place/.test(body.text)
+      ? new Response(JSON.stringify({ ok: false, error_code: 400, description: "Bad Request: can't parse entities: Unsupported start tag" }))
+      : null);
+  const seen = b.calls;
+  await b.say("/events"); await b.press("f:c:parma"); await b.press("f:d:today");
+  const logs = await withLog(async () => { await b.press("f:t:theater"); });
+  assert.ok(logs.some((l) => /editMessageText rejected by Telegram \(400\): Bad Request: can't parse entities/.test(l)), logs.join("|"));
+  const plain = seen.filter((x) => x.method === "editMessageText" && x.body.parse_mode === undefined).at(-1);
+  assert.ok(plain, "a plain-text retry was made");
+  assert.match(plain.body.text, /Place/);
+  assert.ok(!/<b>|<a /.test(plain.body.text));
+});
+
+test("a single very long «Ещё» line never exceeds Telegram's limit", () => {
+  const items = Array.from({ length: 400 }, (_, i) => `<a href="https://e.example/${i}">Evento numero ${i}</a>`);
+  const parts = splitLines(["head", `Ещё: ${items.join(", ")}`]);
+  assert.ok(parts.length > 1);
+  for (const p of parts) assert.ok(p.length <= TG_LIMIT, String(p.length));
+  assert.ok(parts.join("\n").includes("Evento numero 399</a>"));
 });
