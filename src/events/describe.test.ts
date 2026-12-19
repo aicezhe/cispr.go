@@ -180,7 +180,7 @@ test("writes a description: default model, temperature 0, max_tokens 300; tokens
   assert.equal(llm.calls.length, 1);
   const b = llm.calls[0];
   assert.equal(b.model, "claude-haiku-5-5");
-  assert.equal(b.temperature, 0);
+  assert.equal(b.temperature, undefined); // Haiku 5.5 rejects non-default sampling params (HTTP 400)
   assert.equal(b.max_tokens, 300);
   assert.match(JSON.stringify(b.messages), /Категория: \(нет\)\\nНазвание: Il pipistrello\\nТекст: /);
   const e = await row(id);

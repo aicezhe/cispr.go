@@ -100,10 +100,10 @@ export async function callDescriptionModel(env: Env, source: string, f: typeof f
   const res = await f(`${base}/v1/messages`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY ?? "", "anthropic-version": "2023-06-01" },
-    body: JSON.stringify({ model, max_tokens: 300, temperature: 0, system: SYSTEM, tools: [TOOL], tool_choice: { type: "tool", name: TOOL.name }, messages: buildMessages(source) }),
+    body: JSON.stringify({ model, max_tokens: 300, thinking: { type: "disabled" }, system: SYSTEM, tools: [TOOL], tool_choice: { type: "tool", name: TOOL.name }, messages: buildMessages(source) }),
     signal: AbortSignal.timeout(60_000),
   });
-  if (!res.ok) throw new Error(`Claude API HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`Claude API HTTP ${res.status}: ${(await res.text().catch(() => "")).replace(/sk-[\w-]+/g, "sk-…").replace(/\s+/g, " ").slice(0, 300)}`);
   const body = (await res.json()) as { content?: { type: string; input?: unknown }[]; usage?: { input_tokens?: number; output_tokens?: number } };
   return { output: body.content?.find((c) => c.type === "tool_use")?.input ?? null, usage: { input: body.usage?.input_tokens ?? 0, output: body.usage?.output_tokens ?? 0 }, model };
 }

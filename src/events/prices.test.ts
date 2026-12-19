@@ -125,7 +125,7 @@ test("a grounded price is written with its provenance; model, temperature 0, max
   const rep = await pricePass(h.db, { env: KEY, fetcher: w.fetcher, f: m.f, now: NOW });
   assert.equal(rep!.written, 1);
   const b = m.llm[0];
-  assert.deepEqual([b.model, b.temperature, b.max_tokens], ["claude-haiku-5-5", 0, 400]);
+  assert.deepEqual([b.model, b.temperature, b.max_tokens], ["claude-haiku-5-5", undefined, 400]);
   assert.match(b.system, /commission|booking fees/i);
   const e = await row(id);
   assert.deepEqual([e.price_type, Number(e.price_from), Number(e.price_to), Number(e.price_reduced)], ["paid", 10, 10, 7]);
