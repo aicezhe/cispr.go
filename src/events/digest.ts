@@ -14,7 +14,7 @@ export async function loadDigestEvents(q: Queryable, city: City, today: Date): P
   // today .. +3 days covers "today" (incl. running exhibitions) and the Friday weekend block.
   const r = await q.query(
     `SELECT ${EVENT_COLS} FROM ${EVENT_FROM}
-     WHERE e.city = $1 AND e.status = 'ok' AND e.start_at <= $3 AND (e.permanent OR v.type = 'permanent_place' OR COALESCE(e.end_at, e.start_at) >= $2) ORDER BY e.start_at`,
+     WHERE e.city = $1 AND e.status = 'ok' AND (e.suggest_kind IS NULL OR e.category = 'exhibition') AND e.start_at <= $3 AND (e.permanent OR v.type = 'permanent_place' OR COALESCE(e.end_at, e.start_at) >= $2) ORDER BY e.start_at`,
     [city, startOfRomeDay(today), endOfRomeDay(addDays(today, 3))],
   );
   return r.rows.map(rowToDigestEvent);

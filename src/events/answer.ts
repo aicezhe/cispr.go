@@ -31,7 +31,7 @@ export async function loadEventsBetween(q: Queryable, city: City, fromKey: strin
   if (categories && !categories.length) return [];
   const r = await q.query(
     `SELECT ${EVENT_COLS} FROM ${EVENT_FROM} JOIN event_sources s ON s.id = e.primary_source_id AND s.status = 'active'
-     WHERE e.city = $1 AND e.status = 'ok' AND e.start_at <= $3 AND (e.permanent OR v.type = 'permanent_place' OR COALESCE(e.end_at, e.start_at) >= $2) AND ($4::text[] IS NULL OR e.category = ANY($4::text[])) ORDER BY e.start_at`,
+     WHERE e.city = $1 AND e.status = 'ok' AND (e.suggest_kind IS NULL OR e.category = 'exhibition') AND e.start_at <= $3 AND (e.permanent OR v.type = 'permanent_place' OR COALESCE(e.end_at, e.start_at) >= $2) AND ($4::text[] IS NULL OR e.category = ANY($4::text[])) ORDER BY e.start_at`,
     [city, startOfRomeDay(parseRomeDay(fromKey)), endOfRomeDay(parseRomeDay(toKey)), categories],
   );
   return r.rows.map(rowToDigestEvent);
@@ -94,7 +94,7 @@ export function resultButtons(city: City, env: Env, topEventId: string | null, e
     { text: "Другой тип", callback_data: "f:b:t" },
     { text: "Другой город", callback_data: "f:b:c" },
   ]];
-  if (empty) rows.push([{ text: "Предложить событие", callback_data: "f:sg" }]);
+  if (empty) rows.push([{ text: "Предложить место", callback_data: "f:sg" }]);
   const url = deepLink(env, topEventId ? `event_${topEventId}` : `city_${city}`);
   if (url) rows.push([{ text: "Найти компанию", url }]);
   return rows;

@@ -118,6 +118,7 @@ export function exhibitionBody(e: DigestEvent): string[] {
   if (price) out.push(price);
   if (e.description?.trim()) out.push(esc(cut(e.description.trim())));
   if (e.url && /^https?:\/\//.test(e.url)) out.push(`🔗 <a href="${escAttr(e.url)}">Подробнее</a>`);
+  if (e.byUsers) out.push(BY_USERS);
   return out;
 }
 /** A single card with its 📍 line. */

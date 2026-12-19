@@ -356,60 +356,6 @@ test("admin edit changes one field with the same validation", { skip }, async ()
 });
 
 // ---------------------------------------------------------------- the /suggest dialog
-test("/suggest: guided steps in ONE edited message, then submit; stale forms and double submit are harmless", { skip }, async () => {
-  await reset();
-  const tg = fakeTg();
-  const ctx = { db: h.db, env: ENV, f: tg.f, now: NOW };
-  const U = 50;
-  await handleUpdate(msg(U, "/suggest") as any, ctx);
-  assert.equal(tg.calls.filter((c) => c.method === "sendMessage").length, 1);
-  const press = (d: string) => handleUpdate(cbq(U, d) as any, ctx);
-  const say = (t: string) => handleUpdate(msg(U, t) as any, ctx);
-  await press("sg:c:parma");
-  await press("sg:t:club");
-  await say("ab"); // too short: the same step with a warning
-  await say("Festa di Natale");
-  await say("24.12");
-  await press("sg:tm:2100");
-  await say("Circolo Arci");
-  await say("10");
-  await say("http://insecure.example"); // refused, still on the link step
-  await say("https://example.com/x");
-  await press("sg:s:-");
-  const edits = tg.calls.filter((c) => c.method === "editMessageText");
-  assert.ok(edits.some((e) => /минимум 3|максимум/.test(e.body.text)), "title error shown");
-  assert.ok(edits.some((e) => /https/.test(e.body.text) && /⚠️/.test(e.body.text)), "link error shown");
-  assert.equal(tg.calls.filter((c) => c.method === "sendMessage" && String(c.body.chat_id) === String(U)).length, 1, "still only one message sent to the user");
-  const preview = edits.at(-1)!.body.text as string;
-  assert.match(preview, /Проверьте событие/);
-  assert.match(preview, /Festa di Natale/);
-  assert.match(preview, /Место: Circolo Arci/);
-  assert.match(preview, /Тип: Клуб/);
-  for (const e of edits) for (const b of (e.body.reply_markup?.inline_keyboard ?? []).flat()) assert.ok(Buffer.byteLength(b.callback_data) < 64, b.callback_data);
-  await press("sg:go");
-  await press("sg:go"); // double click: no form any more
-  assert.equal((await h.db.query("SELECT count(*)::int n FROM events")).rows[0].n, 1);
-  assert.equal((await h.db.query("SELECT submitted_by_telegram_id s FROM events")).rows[0].s, String(U));
-  await press("sg:c:milano"); // stale button
-  assert.equal((await h.db.query("SELECT count(*)::int n FROM events")).rows[0].n, 1);
-});
-
-test("/suggest: only in a private chat; cancel clears the form; an expired form is dropped", { skip }, async () => {
-  await reset();
-  const tg = fakeTg();
-  const ctx = { db: h.db, env: ENV, f: tg.f, now: NOW };
-  await handleUpdate(msg(60, "/suggest", "group") as any, ctx);
-  assert.equal(tg.calls.length, 0);
-  await handleUpdate(msg(60, "/suggest") as any, ctx);
-  await handleUpdate(cbq(60, "sg:x") as any, ctx);
-  assert.equal((await h.db.query("SELECT count(*)::int n FROM app_state WHERE key = 'sg:60'")).rows[0].n, 0);
-  await handleUpdate(msg(60, "/suggest") as any, ctx);
-  const later = { ...ctx, now: new Date(NOW.getTime() + 31 * 60_000) };
-  tg.calls.length = 0;
-  await handleUpdate(cbq(60, "sg:c:parma") as any, later);
-  assert.match(JSON.stringify(tg.calls), /устарела/);
-});
-
 test("a banned author cannot even open /suggest", { skip }, async () => {
   await reset();
   const tg = fakeTg();

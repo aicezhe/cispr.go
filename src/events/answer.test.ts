@@ -44,7 +44,7 @@ test("empty day: exact sentence, buttons, nothing invented", { skip }, async () 
   assert.deepEqual(a.messages, ["На сегодня в Парме событий в базе нет."]);
   assert.ok(a.empty);
   assert.deepEqual(a.buttons[0].map((b) => b.text), ["Другой день", "Другой тип", "Другой город"]);
-  assert.equal(a.buttons[1][0].text, "Предложить событие"); // an empty result offers /suggest
+  assert.equal(a.buttons[1][0].text, "Предложить место"); // an empty result offers /suggest
   assert.equal(a.buttons[2][0].text, "Найти компанию");
   assert.equal((await answerDay(h.db, "milano", { kind: "day", date: "2026-12-20", label: "tomorrow" }, ENV, TODAY)).messages[0], "На завтра в Милане событий в базе нет.");
   assert.equal((await answerDay(h.db, "bologna", { kind: "weekend", dates: [TODAY, "2026-12-20"] }, ENV, TODAY)).messages[0], "На выходные в Болонье событий в базе нет.");

@@ -18,6 +18,7 @@ export async function makeDb(): Promise<{ db: Db & { end(): Promise<void>; begin
   await pool.query(readFileSync(new URL("../../db/migrations/0009_price_reduced.up.sql", import.meta.url), "utf8"));
   await pool.query(readFileSync(new URL("../../db/migrations/0010_exhibition_cards.up.sql", import.meta.url), "utf8"));
   await pool.query(readFileSync(new URL("../../db/migrations/0011_prices_and_page_cache.up.sql", import.meta.url), "utf8"));
+  await pool.query(readFileSync(new URL("../../db/migrations/0012_suggest_drafts.up.sql", import.meta.url), "utf8"));
   const db = {
     begins: 0,
     query: (t: string, p?: unknown[]) => pool.query(t, p),
