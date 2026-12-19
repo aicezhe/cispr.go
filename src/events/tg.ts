@@ -33,5 +33,12 @@ export async function sendAdmin(text: string, buttons?: Button[][], env: Env = p
 }
 
 export const answerCallback = (id: string, text?: string, env?: Env, f?: typeof fetch) => tg("answerCallbackQuery", { callback_query_id: id, text }, env, f);
-export const editMessage = (chatId: string | number, messageId: number, text: string, env?: Env, f?: typeof fetch) =>
-  tg("editMessageText", { chat_id: chatId, message_id: messageId, text, parse_mode: "HTML", link_preview_options: { is_disabled: true } }, env, f);
+export const editMessage = (chatId: string | number, messageId: number, text: string, env?: Env, f?: typeof fetch, buttons?: Button[][]) =>
+  tg("editMessageText", {
+    chat_id: chatId,
+    message_id: messageId,
+    text,
+    parse_mode: "HTML",
+    link_preview_options: { is_disabled: true },
+    ...(buttons ? { reply_markup: { inline_keyboard: buttons } } : {}),
+  }, env, f);

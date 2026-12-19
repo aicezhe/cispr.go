@@ -16,7 +16,8 @@
     "discovery": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --env-file-if-exists=.env.local scripts/discovery.mjs",
     "digest": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --env-file-if-exists=.env.local scripts/digest.mjs",
     "tg:webhook": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --env-file-if-exists=.env.local scripts/set-webhook.mjs",
-    "test:events": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"src/events/**/*.test.ts\""
+    "test:events": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"src/events/**/*.test.ts\"",
+    "tg:commands": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --env-file-if-exists=.env.local scripts/set-commands.mjs"
   },
   "dependencies": {
     "next": "16.3.5",

@@ -96,17 +96,24 @@ export function splitLines(lines: string[], limit = TG_LIMIT): string[] {
   return out;
 }
 
-export function buildDigest(city: City, today: Date, events: DigestEvent[]): Digest {
-  const day = eventsForDay(events, today);
-  const lined = day.filter(isLineEvent).sort((a, b) => a.startAt.getTime() - b.startAt.getTime() || a.title.localeCompare(b.title));
-  const shown = lined.slice(0, MAX_LINES);
-  const rest = [...lined.slice(MAX_LINES), ...day.filter((e) => !isLineEvent(e)).sort((a, b) => a.title.localeCompare(b.title))];
+export type DayBlock = { lines: string[]; shown: DigestEvent[]; rest: DigestEvent[]; count: number };
 
-  const lines = [header(city, today), "", ...shown.map(eventLine)];
+// The event lines for one day: up to MAX_LINES timed events sorted by time, everything else under «Ещё».
+export function dayBlock(events: DigestEvent[], day: Date): DayBlock {
+  const list = eventsForDay(events, day);
+  const lined = list.filter(isLineEvent).sort((a, b) => a.startAt.getTime() - b.startAt.getTime() || a.title.localeCompare(b.title));
+  const shown = lined.slice(0, MAX_LINES);
+  const rest = [...lined.slice(MAX_LINES), ...list.filter((e) => !isLineEvent(e)).sort((a, b) => a.title.localeCompare(b.title))];
+  const lines = shown.map(eventLine);
   if (rest.length) lines.push(...(shown.length ? [""] : []), `Ещё: ${rest.map(moreItem).join(", ")}`);
-  lines.push(...weekendBlock(events, today));
-  const top = shown[0] ?? rest[0] ?? null;
-  return { messages: splitLines(lines), topEventId: top?.id ?? null, lines: shown.length, more: rest.length };
+  return { lines, shown, rest, count: list.length };
+}
+
+export function buildDigest(city: City, today: Date, events: DigestEvent[]): Digest {
+  const block = dayBlock(events, today);
+  const lines = [header(city, today), "", ...block.lines, ...weekendBlock(events, today)];
+  const top = block.shown[0] ?? block.rest[0] ?? null;
+  return { messages: splitLines(lines), topEventId: top?.id ?? null, lines: block.shown.length, more: block.rest.length };
 }
 
 export function deepLink(env: Env, param: string): string | null {

@@ -8,13 +8,15 @@ import { esc } from "./format.ts";
 import { upsertBatch } from "./ingest.ts";
 import { normalizeItem } from "./normalize.ts";
 import { MANUAL_SOURCE_NAME } from "./sources.ts";
+import { handlePublic } from "./answer.ts";
+import type { ChatType } from "./query.ts";
 import { answerCallback, editMessage, sendMessage } from "./tg.ts";
 import { addDays, parseDay, romeDate, romeLocal } from "./time.ts";
 import type { City, SourceRow } from "./types.ts";
 
 type Update = {
-  message?: { chat: { id: number }; from?: { id: number }; text?: string };
-  callback_query?: { id: string; from: { id: number }; data?: string; message?: { chat: { id: number }; message_id: number } };
+  message?: { chat: { id: number; type?: ChatType }; from?: { id: number; is_bot?: boolean }; sender_chat?: unknown; text?: string };
+  callback_query?: { id: string; from: { id: number; is_bot?: boolean }; data?: string; message?: { chat: { id: number }; message_id: number } };
 };
 type Ctx = { db: Db; env: Env; f?: typeof fetch; now?: Date };
 
@@ -95,6 +97,7 @@ async function advance(c: Ctx, chat: number, text: string, dlg: Dialog) {
 export async function handleUpdate(u: Update, c: Ctx): Promise<void> {
   const cb = u.callback_query;
   if (cb) {
+    if (cb.data?.startsWith("q:")) return handlePublic(u as Parameters<typeof handlePublic>[0], c); // public day buttons
     if (!isAdmin(c.env, cb.from.id)) return void (await answerCallback(cb.id, "Нет доступа", c.env, c.f));
     const [ns, action, id] = (cb.data ?? "").split(":");
     if (ns !== "src" || !id) return void (await answerCallback(cb.id, undefined, c.env, c.f));
@@ -120,10 +123,17 @@ export async function handleUpdate(u: Update, c: Ctx): Promise<void> {
   }
 
   const m = u.message;
-  if (!m?.text || !isAdmin(c.env, m.from?.id)) return; // everyone else is ignored silently
+  if (!m?.text) return;
   const chat = m.chat.id;
   const text = m.text.trim();
   const cmd = text.split(/[\s@]/)[0];
+  // Admin commands work for the admin in a private chat only (a group would show the answer to everybody).
+  // Everything else is a public query: /events, /tomorrow, /weekend, free text, mentions.
+  const adminHere = isAdmin(c.env, m.from?.id) && (m.chat.type ?? "private") === "private" && !m.from?.is_bot;
+  const dlg0 = adminHere && !text.startsWith("/") ? await getState<Dialog>(c.db, `dialog:${chat}`) : null;
+  if (!adminHere || !(["/sources", "/preview", "/addevent", "/cancel"].includes(cmd) || dlg0)) {
+    return handlePublic(u as Parameters<typeof handlePublic>[0], c);
+  }
   if (cmd === "/sources") return void (await sendMessage(chat, await sourcesText(c.db), undefined, c.env, c.f));
   if (cmd === "/preview") {
     const out = await runDigest(c.db, "parma", { mode: "preview", env: c.env, fetchImpl: c.f, now: c.now });
@@ -138,8 +148,7 @@ export async function handleUpdate(u: Update, c: Ctx): Promise<void> {
     await setState(c.db, `dialog:${chat}`, { step: "title", city: "parma", data: {} } satisfies Dialog);
     return void (await sendMessage(chat, `Добавляем событие в Парму. /cancel — отмена.\n${PROMPTS.title}`, undefined, c.env, c.f));
   }
-  const dlg = await getState<Dialog>(c.db, `dialog:${chat}`);
-  if (dlg && !text.startsWith("/")) await advance(c, chat, text, dlg);
+  if (dlg0) await advance(c, chat, text, dlg0);
 }
 // romeLocal re-exported for tests that build dates
 export { romeLocal };
