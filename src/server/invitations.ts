@@ -4,7 +4,8 @@
 //  2. bot message: for people who already use the app AND allowed the bot to write to them, the bot sends
 //     them the invitation directly. A pending invitation does not hold a seat.
 import { query } from "@/lib/db";
-import { formatWhen, isUpcoming, meetupTitle, seatsFree, type Meetup, type Person } from "@/lib/data";
+import { activityLabel, formatWhen, isUpcoming, meetupTitle, seatsFree, type Meetup, type Person } from "@/lib/data";
+import { invitationText } from "@/lib/meetupText";
 import { requireEnv } from "./auth";
 import { isUnreachable, savePreparedInvite, sendInvite } from "./bot";
 import { HttpError } from "./http";
@@ -18,7 +19,7 @@ export function inviteLink(meetupId: string): string {
 }
 
 export function inviteText(m: Meetup, inviterName: string): string {
-  return `${inviterName} приглашает на встречу\n«${meetupTitle(m)}»\n${m.place.name}\n${formatWhen(m.scheduledAt)}`;
+  return invitationText({ inviterName, title: m.title, type: m.activityType, typeLabel: activityLabel(m.activityType), place: m.place.name, when: formatWhen(m.scheduledAt) });
 }
 
 // The viewer may invite only to a meetup they are part of, that is still going to happen and has room.

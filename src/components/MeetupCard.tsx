@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Meetup, activityLabel, formatWhen, isUpcoming, meetupTitle, statusLabel } from "@/lib/data";
+import { Meetup, activityLabel, formatWhen, isUpcoming, meetupPlace, meetupTitle, statusLabel } from "@/lib/data";
 import { revealProps } from "@/lib/motion";
 import { Icon } from "./Icon";
 import { AvatarStack, Pill } from "./ui";
@@ -33,7 +33,7 @@ export function MeetupCard({ meetup: m, mode = "ready", index }: { meetup: Meetu
           <Icon name="clock" size={16} className="shrink-0" /> {formatWhen(m.scheduledAt)}
         </p>
         <p className="flex items-center gap-2">
-          <Icon name="pin" size={16} className="shrink-0" /> <span className="truncate">{m.place.name}</span>
+          <Icon name="pin" size={16} className="shrink-0" /> <span className="truncate">Место встречи: {meetupPlace(m)}</span>
         </p>
       </div>
       <div className="mt-4 flex items-center justify-between border-t border-line pt-4">

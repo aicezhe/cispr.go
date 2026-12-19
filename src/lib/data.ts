@@ -1,6 +1,7 @@
 // Shared (client + server) types and pure helpers. No data lives here any more:
 // places and meetups come from the database through /api.
 import { formatWhen } from "./time";
+import { displayPlace, titleOf } from "./meetupText";
 
 export type ActivityId = "theater" | "walk" | "cinema" | "cafe" | "sport" | "board_games" | "club";
 
@@ -67,7 +68,10 @@ export type Meetup = {
 
 export const seatsTaken = (m: Meetup) => m.participants.length + m.invitesCount;
 export const seatsFree = (m: Meetup) => Math.max(0, m.maxPeople - seatsTaken(m));
-export const meetupTitle = (m: Meetup) => m.title?.trim() || `${activityLabel(m.activityType)}: ${m.place.name}`;
+// Type and place stay separate: the default title is the type phrase only, the place has its own line.
+export const meetupTitle = (m: Meetup) => titleOf(m.title, m.activityType);
+// The place as typed by the organizer (an old "<Type>: " prefix is hidden on display only).
+export const meetupPlace = (m: Meetup) => displayPlace(m.place.name, activityLabel(m.activityType));
 
 export const plural = (n: number, one: string, few: string, many: string) => {
   const a = Math.abs(n) % 100,
