@@ -1,24 +1,20 @@
-// npm run tg:commands   registers the bot's command menu (Telegram setMyCommands). Run it once, and again whenever the lists change.
-//  - everybody (default scope, private chats and groups): /events /tomorrow /weekend
-//  - the admin's private chat: the same plus /sources /preview /addevent (needs ADMIN_TELEGRAM_ID)
-import { tg } from "../src/events/tg.ts";
+// npm run tg:commands [-- --dry] [-- --menu-button [--app-url https://host]]
+// Sets up the bot in Telegram from src/bot/commands.ts and src/bot/profile.ts:
+//  setMyCommands (default scope: public commands only), setMyCommands for the admin's chat (public + admin, needs ADMIN_TELEGRAM_ID),
+//  setMyDescription, setMyShortDescription, and with --menu-button setChatMenuButton (web app at APP_URL, label "Открыть").
+// --dry prints what would be sent and calls nothing. The token is never printed.
+import { buildPlan, runSetup } from "../src/bot/setup.ts";
 
-const PUBLIC = [
-  { command: "events", description: "События сегодня (можно: /events милан 25.12)" },
-  { command: "tomorrow", description: "События завтра" },
-  { command: "weekend", description: "События на выходных" },
-];
-const ADMIN = [
-  ...PUBLIC,
-  { command: "sources", description: "Источники событий (админ)" },
-  { command: "preview", description: "Превью дайджеста (админ)" },
-  { command: "addevent", description: "Добавить событие (админ)" },
-];
-
-const a = await tg("setMyCommands", { commands: PUBLIC });
-console.log(a.ok ? "public commands set" : `public commands failed: ${a.description}`);
-if (process.env.ADMIN_TELEGRAM_ID) {
-  const b = await tg("setMyCommands", { commands: ADMIN, scope: { type: "chat", chat_id: Number(process.env.ADMIN_TELEGRAM_ID) } });
-  console.log(b.ok ? "admin commands set" : `admin commands failed: ${b.description}`);
-} else console.log("ADMIN_TELEGRAM_ID is not set: admin menu skipped");
-if (!a.ok) process.exitCode = 1;
+const args = process.argv.slice(2);
+const flag = (n) => args.includes(`--${n}`);
+const val = (n) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : undefined; };
+let plan;
+try {
+  plan = buildPlan(process.env, { menuButton: flag("menu-button"), appUrl: val("app-url") });
+} catch (e) {
+  console.error(e.message);
+  process.exit(1);
+}
+const out = await runSetup(plan, { dry: flag("dry"), env: process.env });
+console.log(out.lines.join("\n"));
+process.exitCode = out.code;
