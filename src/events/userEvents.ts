@@ -105,7 +105,7 @@ export async function notifyAdmin(db: Queryable, id: string, ctx: Ctx, head?: st
 }
 
 // ---- submit
-const SUBMIT_COLS = `city, title, start_at, end_at, all_day, place_name, address, category, price_type, price_from, price_to, url, description_short, status, fingerprint, primary_source_id, submitted_by_telegram_id, submitted_at`;
+const SUBMIT_COLS = `city, title, start_at, end_at, all_day, place_name, address, category, price_type, price_from, price_to, url, description_short, status, fingerprint, primary_source_id, submitted_by_telegram_id, submitted_at, description_by`;
 
 export async function submitEvent(db: Db, telegramId: number, raw: unknown, ctx: Ctx): Promise<SubmitResult> {
   const now = ctx.now ?? new Date();
@@ -129,7 +129,7 @@ export async function submitEvent(db: Db, telegramId: number, raw: unknown, ctx:
     if ((await q.query("SELECT 1 FROM events WHERE fingerprint = $1", [fp])).rows[0]) return { ok: false, code: "duplicate", error: "Такое событие уже есть: то же название, место и день." };
     const status = author.trusted ? "ok" : "needs_review";
     const ins = await q.query(
-      `INSERT INTO events (${SUBMIT_COLS}) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) ON CONFLICT (fingerprint) DO NOTHING RETURNING id`,
+      `INSERT INTO events (${SUBMIT_COLS}) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18, CASE WHEN $13::text IS NULL THEN NULL ELSE 'user' END) ON CONFLICT (fingerprint) DO NOTHING RETURNING id`,
       [e.city, e.title, e.startAt, e.endAt, e.allDay, e.placeName, e.address, e.category, e.priceType, e.priceFrom, e.priceTo, e.url, e.descriptionShort, status, fp, await userSourceId(q, e.city), telegramId, now],
     );
     if (!ins.rows[0]) return { ok: false, code: "duplicate", error: "Такое событие уже есть: то же название, место и день." };
@@ -187,7 +187,7 @@ export async function editOwn(db: Db, id: string, telegramId: number, raw: unkno
     const status = author.trusted ? "ok" : "needs_review";
     await q.query(
       `UPDATE events SET title=$2, start_at=$3, end_at=$4, all_day=$5, place_name=$6, category=$7, price_type=$8, price_from=$9, price_to=$10, url=$11, description_short=$12,
-         fingerprint=$13, status=$14, moderation_note=NULL, updated_at=now() WHERE id = $1`,
+         fingerprint=$13, status=$14, description_by = CASE WHEN $12::text IS NULL THEN NULL ELSE 'user' END, moderation_note=NULL, updated_at=now() WHERE id = $1`,
       [id, e.title, e.startAt, e.endAt, e.allDay, e.placeName, e.category, e.priceType, e.priceFrom, e.priceTo, e.url, e.descriptionShort, fp, status],
     );
     return { ok: true, id, status, was: cur.status };

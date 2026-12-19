@@ -80,3 +80,4 @@ export const dayMonth = (date: Date) => {
   const p = romeParts(date);
   return `${p.d} ${MONTHS_GENITIVE[p.m - 1]}`;
 };
+export const dayMonthYear = (date: Date) => `${dayMonth(date)} ${romeParts(date).y}`;

@@ -36,7 +36,7 @@ test("price parsing", () => {
   assert.equal(parsePrice("gratuito").type, "free");
   assert.deepEqual(parsePrice("€12"), { type: "paid", from: 12, to: 12 });
   assert.deepEqual(parsePrice("da 10 euro"), { type: "paid", from: 10, to: null });
-  assert.deepEqual(parsePrice("€12,50 intero, € 8 ridotto"), { type: "paid", from: 8, to: 12.5 });
+  assert.deepEqual(parsePrice("€12,50 intero, € 8 ridotto"), { type: "paid", from: 12.5, to: 12.5, reduced: 8 });
   assert.equal(parsePrice("a pagamento").type, "unknown");
   assert.equal(parsePrice(null).type, "unknown");
   assert.equal(parsePrice("").type, "unknown");

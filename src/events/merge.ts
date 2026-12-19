@@ -3,7 +3,7 @@ import { MERGE_AT, REVIEW_AT, fingerprint, samePlace, similarity } from "./text.
 import { romeDate } from "./time.ts";
 import type { NormEvent } from "./types.ts";
 
-export type Existing = NormEvent & { id: string; fingerprint: string; status: "ok" | "needs_review" | "rejected" | "cancelled"; primaryRank: number; primarySourceId?: string | null; venueId?: string | null };
+export type Existing = NormEvent & { id: string; fingerprint: string; status: "ok" | "needs_review" | "rejected" | "cancelled"; primaryRank: number; primarySourceId?: string | null; venueId?: string | null; descriptionBy?: string | null };
 
 export type Match =
   | { kind: "exact"; target: Existing }
@@ -30,7 +30,7 @@ export function matchEvent(incoming: NormEvent, candidates: Existing[]): Match {
   return { kind: "new" };
 }
 
-export type Patch = Partial<Pick<NormEvent, "title" | "startAt" | "endAt" | "allDay" | "placeName" | "address" | "category" | "priceType" | "priceFrom" | "priceTo" | "url" | "descriptionShort">>;
+export type Patch = Partial<Pick<NormEvent, "title" | "startAt" | "endAt" | "allDay" | "placeName" | "address" | "category" | "priceType" | "priceFrom" | "priceTo" | "priceReduced" | "url" | "descriptionShort">>;
 
 // Field-level priority. A lower trust_rank number wins, field by field:
 //  - an incoming value replaces an existing one only if the incoming source ranks strictly better (smaller number);
@@ -64,10 +64,11 @@ export function mergeFields(existing: Existing, incoming: NormEvent, incomingRan
   set("address", incoming.address, !existing.address, !incoming.address);
   set("category", incoming.category, existing.category === "other", incoming.category === "other");
   if (incoming.priceType !== "unknown" && (existing.priceType === "unknown" || better)) {
-    if (existing.priceType !== incoming.priceType || existing.priceFrom !== incoming.priceFrom || existing.priceTo !== incoming.priceTo) {
+    if (existing.priceType !== incoming.priceType || existing.priceFrom !== incoming.priceFrom || existing.priceTo !== incoming.priceTo || (existing.priceReduced ?? null) !== (incoming.priceReduced ?? null)) {
       patch.priceType = incoming.priceType;
       patch.priceFrom = incoming.priceFrom;
       patch.priceTo = incoming.priceTo;
+      patch.priceReduced = incoming.priceReduced ?? null;
     }
   }
   set("url", incoming.url, !existing.url, !incoming.url);

@@ -1,6 +1,7 @@
 // Source registry (seed). Every source starts enabled=false with terms_checked_at NULL: a human confirms terms first.
 // `status` records what recon found on 2026-12-19; see `notes` for the evidence per source.
 import type { City, FetchMethod, SourceKind, SourceStatus } from "./types.ts";
+import exhibitionsFile from "../../data/exhibitions.json" with { type: "json" };
 
 export type SeedSource = {
   city: City;
@@ -113,14 +114,6 @@ export const SEED_SOURCES: SeedSource[] = [
 // outranks them). Dates come from the brief; "verified" says whether the venue's own page confirmed them on 2026-12-19.
 export const SEED_SOURCE_NAME = "Seed (hand-entered)";
 export const MANUAL_SOURCE_NAME = "Manual (admin)";
-export type SeedExhibition = { title: string; place: string; venue: string | null; start: string; end: string; verified: boolean; evidence: string };
+export type SeedExhibition = { title: string; place: string; venue: string | null; start: string; end: string; verified: boolean; evidence: string; description?: string; price?: string };
 export const EXHIBITIONS_SINCE = "2026-12-19"; // used only where no start date is known
-export const MANUAL_EXHIBITIONS: SeedExhibition[] = [
-  { title: "Caravaggio e la Luce del Seicento", place: "Palazzo Tarasconi", venue: "Palazzo Tarasconi", start: "2026-11-11", end: "2027-03-28", verified: true, evidence: "palazzotarasconi.it/mostre: '11 Novembre 2026 – 28 marzo 2027'" },
-  { title: "LEI", place: "Palazzo del Governatore", venue: "Palazzo del Governatore", start: "2026-10-02", end: "2027-03-08", verified: false, evidence: "venue has no reachable official site" },
-  { title: "Gandini del Grano", place: "Complesso della Pilotta", venue: "Complesso della Pilotta", start: "2026-10-17", end: "2027-01-17", verified: true, evidence: "complessopilotta.it/category/mostre: '17/10/2026 ➔ 17/01/2027'" },
-  { title: "UNICHE", place: "Palazzo del Governatore", venue: "Palazzo del Governatore", start: "2026-11-09", end: "2027-01-31", verified: false, evidence: "venue has no reachable official site" },
-  { title: "AMOR LOCI", place: "APE Parma Museo", venue: "APE Parma Museo", start: "2026-10-22", end: "2027-01-31", verified: true, evidence: "apeparmamuseo.it/mostre/amor-loci: 'Dal 22 ottobre 2026 al 31 gennaio 2027'" },
-  { title: "Asmat: Scultura custode dell'anima", place: "Museo d'Arte Cinese ed Etnografico", venue: "Museo d'Arte Cinese ed Etnografico", start: "2026-05-22", end: "2027-06-06", verified: true, evidence: "museocineseparma.org: 'Mostra: 22 maggio 2026 - 6 giugno 2027' (the start date comes from the page)" },
-  { title: "Remo Gaibazzi e Dadamaino - Segni di libertà", place: "", venue: null, start: EXHIBITIONS_SINCE, end: "2026-12-31", verified: false, evidence: "venue and start date unknown; only the end date was given" },
-];
+export const MANUAL_EXHIBITIONS: SeedExhibition[] = (exhibitionsFile as { exhibitions: SeedExhibition[] }).exhibitions; // data/exhibitions.json

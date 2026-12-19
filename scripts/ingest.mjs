@@ -18,6 +18,11 @@ try {
     if (s.error) console.log("   error:", s.error);
   }
   if (rep.superseded) console.log(`superseded ranges: ${rep.superseded}`);
+  const d = rep.descriptions;
+  if (d) {
+    for (const c of d.details) console.log(`   describe: ${c.result} model=${c.model} in=${c.input} out=${c.output} "${c.title}"${c.reason ? ` (${c.reason})` : ""}`);
+    console.log(`descriptions: model=${d.model} calls=${d.calls} written=${d.written} rejected=${d.rejected} skipped=${d.skipped} errors=${d.errors}${d.capped ? " (call budget reached)" : ""} tokens in/out=${d.inputTokens}/${d.outputTokens} est. cost=$${d.costUsd.toFixed(4)} (estimate)`);
+  }
   if (!dry) {
     const cities = city ? [city] : ["parma"];
     for (const c of cities) {

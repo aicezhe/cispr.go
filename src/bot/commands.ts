@@ -6,7 +6,7 @@
 import { ADMIN_COMMANDS_HANDLED } from "../events/admin.ts";
 import { PUBLIC_COMMANDS_HANDLED } from "../events/query.ts";
 
-export type CommandKind = "public" | "hidden" | "admin";
+export type CommandKind = "public" | "hidden" | "admin" | "admin_hidden"; // admin_hidden: admin-only AND never in any menu
 export type CommandDef = { name: string; description: string; kind: CommandKind };
 
 export const COMMANDS: CommandDef[] = [
@@ -29,6 +29,9 @@ export const COMMANDS: CommandDef[] = [
   { name: "preview", description: "Превью дайджеста (админ)", kind: "admin" },
   { name: "addevent", description: "Добавить событие (админ)", kind: "admin" },
   { name: "cancel", description: "Отменить диалог (админ)", kind: "admin" },
+  { name: "describe", description: "Описание события вручную: /describe id текст", kind: "admin_hidden" },
+  { name: "redescribe", description: "Пересоздать описание моделью: /redescribe id", kind: "admin_hidden" },
+  { name: "describe_info", description: "Откуда описание: /describe_info id", kind: "admin_hidden" },
 ];
 
 export type Handlers = { public: readonly string[]; admin: readonly string[] };
@@ -38,7 +41,7 @@ export const WEBHOOK_HANDLERS: Handlers = {
 };
 
 export const hasHandler = (c: CommandDef, h: Handlers = WEBHOOK_HANDLERS): boolean =>
-  (c.kind === "admin" ? h.admin : h.public).includes(c.name);
+  (c.kind === "admin" || c.kind === "admin_hidden" ? h.admin : h.public).includes(c.name);
 
 /** Rows for a human-readable table: name, kind, description, handler yes/no. */
 export const commandTable = (list: CommandDef[] = COMMANDS, h: Handlers = WEBHOOK_HANDLERS) =>

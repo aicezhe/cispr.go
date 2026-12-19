@@ -96,7 +96,7 @@ test("APE Parma Museo (real page): detail page gives dates, tickets parsed with 
   assert.equal(it.title, "AMOR LOCI");
   assert.deepEqual([it.start, it.end], ["2026-10-22", "2027-01-31"]);
   assert.match(it.priceText!, /intero € 8/);
-  assert.deepEqual(parsePrice(it.priceText), { type: "paid", from: 5, to: 8 });
+  assert.deepEqual(parsePrice(it.priceText), { type: "paid", from: 8, to: 8, reduced: 5 });
   assert.equal(ticketText("no prices here"), null);
 });
 test("Museo d'Arte Cinese (real page): 'Mostra: ...' line with the title above it", () => {
