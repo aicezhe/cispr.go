@@ -38,6 +38,7 @@ export const COMMANDS: CommandDef[] = [
   { name: "missing", description: "Чего не хватает у выставок и событий", kind: "admin_hidden" },
   { name: "setprice", description: "Цена события: /setprice id текст", kind: "admin_hidden" },
   { name: "setvenue", description: "Площадка события: /setvenue id название", kind: "admin_hidden" },
+  { name: "addvenue", description: "Добавить клуб: /addvenue название | адрес | сайт | тип | флаги", kind: "admin_hidden" },
   { name: "priceinfo", description: "Откуда цена: /priceinfo id", kind: "admin_hidden" },
   { name: "reprice", description: "Перечитать цену по странице: /reprice id", kind: "admin_hidden" },
   { name: "describe_info", description: "Откуда описание: /describe_info id", kind: "admin_hidden" },

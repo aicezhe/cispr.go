@@ -1,0 +1,24 @@
+{
+  "city": "bologna",
+  "venues": [
+    { "name": "Link", "address": "Via Francesco Fantoni 21, 40127 Bologna", "website": null, "kind_detail": "techno", "members_only": true, "outside_city": false },
+    { "name": "Kindergarten", "address": "Via Alfredo Calzoni 6/H, 40128 Bologna", "website": "https://derkindergarten.it", "kind_detail": "techno", "members_only": false, "outside_city": false },
+    { "name": "Studio 54", "address": "Via San Felice 6, Bologna", "website": null, "kind_detail": "disco", "members_only": true, "outside_city": false },
+    { "name": "Locomotiv Club", "address": "Via Sebastiano Serlio 25/2, 40128 Bologna", "website": "https://locomotivclub.it", "kind_detail": "live", "members_only": true, "outside_city": false },
+    { "name": "Freakout Club", "address": "Via Emilio Zago 7/C, Bologna", "website": null, "kind_detail": "live", "members_only": true, "outside_city": false },
+    { "name": "Numa Club", "address": "Via Alfieri Maserati 9, 40128 Bologna", "website": null, "kind_detail": "disco", "members_only": false, "outside_city": false },
+    { "name": "Qubò", "address": "Via Sampieri 3, Bologna", "website": null, "kind_detail": "disco", "members_only": false, "outside_city": false },
+    { "name": "Matis Club", "address": "Via Rotta 10, 40132 Bologna", "website": null, "kind_detail": "dinner_club", "members_only": false, "outside_city": false },
+    { "name": "Estragon", "address": "Via Stalingrado 83, Bologna", "website": "https://www.estragon.it", "kind_detail": "live", "members_only": false, "outside_city": false },
+    { "name": "Covo Club", "address": "Viale Zagabria 1, 40127 Bologna", "website": null, "kind_detail": "live", "members_only": false, "outside_city": false },
+    { "name": "Sghetto Club", "address": "Via Zago 16/b, Bologna", "website": null, "kind_detail": "arci", "members_only": false, "outside_city": false },
+    { "name": "Mikasa", "address": "Via Emilio Zago 14, Bologna", "website": null, "kind_detail": "disco", "members_only": false, "outside_city": false },
+    { "name": "Cassero LGBTI+ Center", "address": "Via Don Giovanni Minzoni 18, Bologna", "website": null, "kind_detail": "arci", "members_only": false, "outside_city": false },
+    { "name": "Clique Club", "aliases": ["Giostrà"], "address": "Via Enrico Mattei 46/L, Bologna", "website": null, "kind_detail": "disco", "members_only": false, "outside_city": false },
+    { "name": "Sottotetto Soundclub", "address": "Via Viadagola 16, Bologna", "website": null, "kind_detail": "disco", "members_only": false, "outside_city": false },
+    { "name": "Millenium", "address": "Via Riva di Reno 77/a, Bologna", "website": null, "kind_detail": "disco", "members_only": false, "outside_city": false },
+    { "name": "DumBO", "address": "Via Camillo Casarini 19, Bologna", "website": null, "kind_detail": "live", "members_only": false, "outside_city": false },
+    { "name": "Ex Centrale", "address": "Via di Corticella 129, Bologna", "website": null, "kind_detail": "cultural_center", "members_only": false, "outside_city": false },
+    { "name": "Binario 69", "address": "Via de' Carracci 69/7d, Bologna", "website": null, "kind_detail": "live", "members_only": false, "outside_city": false }
+  ]
+}

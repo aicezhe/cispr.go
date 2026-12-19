@@ -40,7 +40,7 @@ test("scope separation: default scope has public commands only, the admin chat h
   assert.ok((adm.body.commands as unknown[]).length <= 100);
   for (const a of ["sources", "venues", "venue", "pending", "trust", "untrust", "ban", "unban", "preview", "addevent", "cancel"]) assert.ok(!names(def).includes(a));
   for (const hidden of ["start", "today", "tomorrow", "weekend", "forget"]) assert.ok(!names(def).includes(hidden) && !names(adm).includes(hidden), hidden); // hidden stays hidden
-  for (const d of ["describe", "redescribe", "describe_info", "priceinfo", "reprice"]) assert.ok(!names(def).includes(d) && !names(adm).includes(d)); // admin_hidden: in no menu
+  for (const d of ["describe", "redescribe", "describe_info", "priceinfo", "reprice", "addvenue"]) assert.ok(!names(def).includes(d) && !names(adm).includes(d)); // admin_hidden: in no menu
 });
 
 test("without ADMIN_TELEGRAM_ID the admin menu is skipped with a warning", () => {

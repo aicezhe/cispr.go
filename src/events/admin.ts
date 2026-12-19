@@ -4,7 +4,8 @@ import type { Db } from "./db.ts";
 import { getState, inTx, setState } from "./db.ts";
 import { approveSource, confirmTerms, rejectSource } from "./discovery.ts";
 import { runDigest } from "./digest.ts";
-import { esc } from "./format.ts";
+import { clubCard, esc, splitLines } from "./format.ts";
+import { KIND_LABEL, parseAddVenue, upsertClub, type KindDetail } from "./clubs.ts";
 import { upsertBatch } from "./ingest.ts";
 import { normalizeItem } from "./normalize.ts";
 import { MANUAL_SOURCE_NAME } from "./sources.ts";
@@ -48,7 +49,7 @@ export async function venuesText(db: Db, city: City): Promise<string> {
   const r = await db.query(
     `SELECT v.id, v.name, v.parent_venue_id, v.website, v.outside_city, s.status, s.enabled, s.terms_checked_at, s.last_run_at, s.last_run_status,
             (SELECT count(*)::int FROM events e WHERE e.venue_id = v.id AND e.category = 'exhibition' AND e.status = 'ok' AND COALESCE(e.end_at, e.start_at) >= now() AND e.start_at <= now()) AS active_n
-     FROM venues v LEFT JOIN event_sources s ON s.id = v.source_id WHERE v.city = $1 ORDER BY (v.parent_venue_id IS NOT NULL), v.name`,
+     FROM venues v LEFT JOIN event_sources s ON s.id = v.source_id WHERE v.city = $1 AND v.type <> 'club' ORDER BY (v.parent_venue_id IS NOT NULL), v.name`,
     [city],
   );
   if (!r.rows.length) return `Площадок (${city}) нет. Запустите npm run events:seed.`;
@@ -59,6 +60,21 @@ export async function venuesText(db: Db, city: City): Promise<string> {
   });
   return lines.join("\n");
 }
+/** /venues clubs <city>: the night clubs of a city as cards. */
+export async function clubsText(db: Db, city: City): Promise<string[]> {
+  const r = await db.query("SELECT id, name, address, website, kind_detail, members_only, outside_city FROM venues WHERE city = $1 AND type = 'club' ORDER BY outside_city, name", [city]);
+  if (!r.rows.length) return [`Клубов (${city}) нет. Запустите npm run events:seed или добавьте: /addvenue`];
+  const cards = r.rows.map((v) => clubCard({ ...v, kind_label: v.kind_detail ? KIND_LABEL[v.kind_detail as KindDetail] ?? v.kind_detail : null }));
+  return splitLines([`<b>Клубы · ${esc(city)}: ${r.rows.length}</b>`, ...cards.flatMap((c) => ["", c])]);
+}
+export async function addVenueReply(db: Db, text: string): Promise<string> {
+  const p = parseAddVenue(text);
+  if (!p.ok) return esc(p.error);
+  const r = await upsertClub(db, p.city, p.club);
+  if (r.action === "conflict") return `Не добавлено: площадка «${esc(r.matched ?? "")}» уже есть с другим адресом (названия площадок уникальны в городе). Измените название.`;
+  const head = r.action === "created" ? "Добавлено" : r.action === "updated" ? `Обновлено (объединено с «${esc(r.matched ?? "")}»)` : "Уже есть, без изменений";
+  return `${head}: ${esc(p.club.name)} (${p.city})`;
+}
 export async function venueText(db: Db, key: string): Promise<string> {
   const k = key.trim().toLowerCase();
   const r = await db.query("SELECT * FROM venues WHERE id::text LIKE $1 OR lower(name) LIKE $2 ORDER BY name LIMIT 1", [`${k}%`, `%${k}%`]);
@@ -68,6 +84,7 @@ export async function venueText(db: Db, key: string): Promise<string> {
     `SELECT title, start_at, end_at, status FROM events WHERE venue_id = $1 AND category = 'exhibition' AND COALESCE(end_at, start_at) >= now() ORDER BY start_at`,
     [v.id],
   );
+  if (v.type === "club") return clubCard({ ...v, kind_label: v.kind_detail ? KIND_LABEL[v.kind_detail as KindDetail] ?? v.kind_detail : null });
   const head = `<b>${esc(v.name)}</b>${v.website ? `\n${esc(v.website)}` : ""}${v.notes ? `\n<i>${esc(v.notes)}</i>` : ""}`;
   const list = ex.rows.length ? ex.rows.map((e) => `• ${esc(e.title)} — ${fmtD(new Date(e.start_at))} … ${e.end_at ? fmtD(new Date(e.end_at)) : "?"} [${e.status}]`).join("\n") : "Выставок в базе нет.";
   return `${head}\n\n${list}`;
@@ -132,7 +149,7 @@ async function advance(c: Ctx, chat: number, text: string, dlg: Dialog) {
 }
 
 // Admin-only commands handled below (private chat with ADMIN_TELEGRAM_ID). src/bot/commands.ts checks its admin list against this.
-export const ADMIN_COMMANDS_HANDLED = ["/sources", "/venues", "/venue", "/preview", "/addevent", "/cancel", ...DESCRIBE_COMMANDS, ...PRICE_COMMANDS, ...CURATE_COMMANDS, ...USER_ADMIN_COMMANDS] as const;
+export const ADMIN_COMMANDS_HANDLED = ["/sources", "/venues", "/venue", "/addvenue", "/preview", "/addevent", "/cancel", ...DESCRIBE_COMMANDS, ...PRICE_COMMANDS, ...CURATE_COMMANDS, ...USER_ADMIN_COMMANDS] as const;
 
 // Entry point of the webhook: every handler runs inside the guard (answer the callback, log, "Что-то пошло не так" + [Назад]).
 export async function handleUpdate(u: Update, c: Ctx): Promise<void> {
@@ -201,6 +218,8 @@ async function dispatchUpdate(u: Update, c: Ctx): Promise<void> {
   if ((PRICE_COMMANDS as readonly string[]).includes(cmd)) return void (await sendMessage(chat, await priceAdminReply(cmd, text, { db: c.db, env: c.env, now: c.now, f: c.f }), undefined, c.env, c.f));
   if ((DESCRIBE_COMMANDS as readonly string[]).includes(cmd)) return void (await sendMessage(chat, await describeAdminReply(cmd, text, { db: c.db, env: c.env, now: c.now, f: c.f }), undefined, c.env, c.f));
   if (cmd === "/sources") return void (await sendMessage(chat, await sourcesText(c.db), undefined, c.env, c.f));
+  if (cmd === "/addvenue") return void (await sendMessage(chat, await addVenueReply(c.db, text), undefined, c.env, c.f));
+  if (cmd === "/venues" && /\bclubs?\b|клуб/i.test(text)) { for (const part of await clubsText(c.db, parseCity(text) ?? "parma")) await sendMessage(chat, part, undefined, c.env, c.f); return; }
   if (cmd === "/venues") return void (await sendMessage(chat, await venuesText(c.db, parseCity(text) ?? "parma"), undefined, c.env, c.f));
   if (cmd === "/venue") return void (await sendMessage(chat, await venueText(c.db, text.replace(/^\/venue(@\w+)?\s*/i, "")), undefined, c.env, c.f));
   if (cmd === "/preview") {
