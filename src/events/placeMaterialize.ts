@@ -1,0 +1,32 @@
+// What an approved place suggestion becomes: a venue (museum / theatre / permanent_place), or, for exhibition kinds, the exhibition row itself.
+import type { Queryable } from "./db.ts";
+import { SCHEMAS, isSuggestType, type SuggestType } from "../suggest/schemas.ts";
+
+export const isExhibitionKind = (data: Record<string, unknown>) => {
+  if (!isSuggestType(data.type)) return false;
+  const s = SCHEMAS[data.type];
+  return !!s.kindField && !!s.exhibitionKinds?.includes(String(data[s.kindField]));
+};
+
+// ---- approval: a place becomes a venue (the exhibition row itself is the card)
+export async function materialize(q: Queryable, eventId: string): Promise<string | null> {
+  const e = (await q.query("SELECT city, title, address, url, suggest_kind, suggest_data, submitted_by_telegram_id, venue_id FROM events WHERE id = $1", [eventId])).rows[0];
+  if (!e || !e.suggest_kind || !isSuggestType(e.suggest_kind) || e.venue_id) return e?.venue_id ?? null;
+  const d = e.suggest_data as Record<string, unknown>;
+  if (isExhibitionKind({ ...d, type: e.suggest_kind })) return null;
+  const s = SCHEMAS[e.suggest_kind as SuggestType];
+  const venueType = (s.kindField && s.venueTypeByKind?.[String(d[s.kindField])]) || "permanent_place";
+  await q.query(
+    `INSERT INTO venues (city, name, type, address, website, suggested_by) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (city, name) DO NOTHING`,
+    [e.city, e.title, venueType, e.address, e.url, e.submitted_by_telegram_id],
+  );
+  const v = (await q.query("SELECT id FROM venues WHERE city = $1 AND name = $2", [e.city, e.title])).rows[0];
+  if (v) await q.query("UPDATE events SET venue_id = $2 WHERE id = $1", [eventId, v.id]);
+  return v?.id ?? null;
+}
+/** A hidden/rejected suggestion takes the venue it created with it. */
+export async function dematerialize(q: Queryable, eventId: string): Promise<void> {
+  const r = (await q.query("UPDATE events SET venue_id = NULL WHERE id = $1 AND suggest_kind IS NOT NULL RETURNING (SELECT venue_id FROM events WHERE id = $1) AS v", [eventId])).rows[0];
+  if (r?.v) await q.query("DELETE FROM venues WHERE id = $1 AND suggested_by IS NOT NULL AND NOT EXISTS (SELECT 1 FROM events WHERE venue_id = $1)", [r.v]);
+}
+

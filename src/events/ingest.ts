@@ -149,7 +149,7 @@ export async function upsertBatch(q: Queryable, src: SourceRow, runId: string | 
       if (patch.descriptionShort !== undefined && handWritten) patch.descriptionShort = undefined;
       // a price typed by a person is never replaced; a source price replaces a model-read one and clears its provenance
       const priceKeys = ["priceType", "priceFrom", "priceTo", "priceReduced", "priceWeekend"] as const;
-      if (t.priceBy === "manual") for (const k of priceKeys) patch[k] = undefined;
+      if (t.priceBy === "manual" || t.priceBy === "user") for (const k of priceKeys) patch[k] = undefined;
       const pricePatched = priceKeys.some((k) => patch[k] !== undefined);
       for (const [k, v] of Object.entries(patch)) {
         if (v === undefined) continue;

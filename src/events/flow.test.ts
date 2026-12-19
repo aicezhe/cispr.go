@@ -222,17 +222,17 @@ test("«На неделю»: 7 days grouped by day, empty days left out", { skip
   assert.ok(t.indexOf("Sabato") < t.indexOf("Martedi"));
 });
 
-test("empty result: honest message, [Предложить событие] starts /suggest", { skip }, async () => {
+test("empty result: honest message, [Предложить место] starts /suggest", { skip }, async () => {
   await reset();
   const b = bot();
   await b.say("/events"); await b.press("f:c:bologna"); await b.press("f:d:tomorrow"); await b.press("f:t:sport");
   assert.match(b.text(), /На завтра в Болонье \(спорт\) событий в базе нет\./);
-  assert.ok(b.labels().includes("Предложить событие"));
+  assert.ok(b.labels().includes("Предложить место"));
   assert.ok(b.data().includes("f:sg"));
   await b.press("f:sg");
   const sg = b.calls.filter((c) => c.method === "sendMessage").at(-1)!;
-  assert.match(sg.body.text, /Предложить событие/); // the /suggest form (city step)
-  assert.ok(sg.body.reply_markup.inline_keyboard.flat().some((x: any) => x.callback_data === "sg:c:parma"));
+  assert.match(sg.body.text, /Предложить место/); // the /suggest form: the city picked a moment ago is the default, so it starts at the type step
+  assert.ok(sg.body.reply_markup.inline_keyboard.flat().some((x: any) => x.callback_data === "sg:t:cafe"));
 });
 
 test("cafe / walk / board games: meetups of the app instead of events (Parma); honest when there are none", { skip }, async () => {

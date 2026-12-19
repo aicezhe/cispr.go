@@ -12,7 +12,7 @@ export type CommandDef = { name: string; description: string; kind: CommandKind 
 export const COMMANDS: CommandDef[] = [
   // visible menu for everybody
   { name: "events", description: "Найти события", kind: "public" },
-  { name: "suggest", description: "Предложить событие", kind: "public" },
+  { name: "suggest", description: "Предложить место", kind: "public" },
   { name: "myevents", description: "Мои события", kind: "public" },
   { name: "help", description: "Помощь", kind: "public" },
   // handled, but not in the menu: shortcuts start the /events flow with the day preselected

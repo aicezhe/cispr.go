@@ -113,7 +113,7 @@ export type PriceCandidate = {
 const n = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 
 /** Candidate rows for the given extra WHERE (always: not user-submitted, price not typed by a person / read by a source parser). */
-export async function loadPriceCandidates(db: Db, where: string, params: unknown[]): Promise<PriceCandidate[]> {
+export async function loadPriceCandidates(db: Db, where: string, params: unknown[], allowUser = false): Promise<PriceCandidate[]> {
   const rows = (
     await db.query(
       `SELECT e.id, e.title, e.city, e.primary_source_id, e.category, e.url AS own_url, ${PAGE_URL} AS page_url, v.website, v.exhibitions_url, v.tickets_url,
@@ -121,9 +121,9 @@ export async function loadPriceCandidates(db: Db, where: string, params: unknown
               COALESCE((SELECT json_agg(json_build_object('url', l.source_url, 'kind', s.kind)) FROM event_source_links l JOIN event_sources s ON s.id = l.source_id
                         WHERE l.event_id = e.id AND l.source_url ~* '^https?://' AND s.kind <> 'manual'), '[]'::json) AS links
        FROM events e LEFT JOIN venues v ON v.id = e.venue_id
-       WHERE ${where} AND e.submitted_by_telegram_id IS NULL -- a link typed in by a user is never fetched
+       WHERE ${where} AND (e.submitted_by_telegram_id IS NULL OR $${params.length + 1}::boolean) -- a link typed in by a user is fetched only when the admin asks for that one card
        ORDER BY e.start_at, e.title`,
-      params,
+      [...params, allowUser],
     )
   ).rows;
   return rows.map((r) => {
@@ -164,7 +164,7 @@ async function touch(db: Db, id: string, now: Date) {
 }
 
 export async function repriceOne(db: Db, c: PriceCandidate, ctx: PriceCtx): Promise<PriceOne> {
-  if (c.price_by === "manual") return { status: "skipped", reason: "price was set by hand: never touched", calls: [] };
+  if (c.price_by === "manual" || c.price_by === "user") return { status: "skipped", reason: "price was typed by a person: left as it is", calls: [] };
   if (c.price_by === "source" && hasPrice(c)) return { status: "skipped", reason: "price comes from a source parser: not overwritten", calls: [] };
   const own = hasPrice(c) && c.price_by === "llm";
   const oldRank = own ? KIND_RANK[c.price_source_kind ?? "press"] : 99;
@@ -287,8 +287,8 @@ export async function priceInfo(db: Db, id: string) {
 
 /** Re-read one event now, ignoring the 14-day wait and the unchanged-page rule. Never touches manual/source prices. */
 export async function reprice(db: Db, id: string, ctx: { env: Env; fetcher?: Fetcher; f?: typeof fetch; now?: Date; pages?: PageCache }): Promise<PriceOne> {
-  const c = (await loadPriceCandidates(db, "e.id = $1", [id]))[0];
-  if (!c) return { status: "skipped", reason: "событие не найдено (или добавлено участником: такие ссылки не открываются)", calls: [] };
+  const c = (await loadPriceCandidates(db, "e.id = $1", [id], true))[0];
+  if (!c) return { status: "skipped", reason: "событие не найдено ", calls: [] };
   if (!ctx.env.ANTHROPIC_API_KEY) return { status: "skipped", reason: "ANTHROPIC_API_KEY не задан", calls: [] };
   const fetcher = ctx.fetcher ?? createFetcher();
   const rep = emptyPriceReport(ctx.env);

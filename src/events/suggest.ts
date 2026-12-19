@@ -3,14 +3,17 @@
 import { getState, setState, type Db } from "./db.ts";
 import { allowQuery } from "./answer.ts";
 import { esc } from "./format.ts";
-import { addDays, parseDay } from "./query.ts";
+import { parseDay } from "./query.ts";
 import { answerCallback, editMessage, sendMessage, tg, type Button } from "./tg.ts";
-import { dayMonth, parseDay as parseRomeDay, romeDate, romeTime, weekdayShort } from "./time.ts";
-import { SUBMIT_TYPES, activityLabelOf, isActivityId, type ActivityId } from "./typeMap.ts";
-import { checkDate, checkDescription, checkLink, checkPlace, checkPrice, checkTime, checkTitle, validateSubmission, type Submission } from "./submitValidate.ts";
+import { dayMonth, romeDate, romeTime } from "./time.ts";
+import { MENTION_NOTICE, stripMentions } from "../suggest/validate.ts";
+import { CITY_RU, press, screen, typed, wantsText, type StepResult } from "../suggest/engine.ts";
+import { deleteDraft, loadDraft, saveDraft, startDraft, submitPlace, validateDraft, adminEditPlace, type PlaceResult, type StoredDraft } from "./placeSuggest.ts";
+import { previewHtml } from "./placePreview.ts";
+import { validateSubmission } from "./submitValidate.ts";
 import { CITIES, type City, type Env } from "./types.ts";
 import {
-  approveEvent, cancelOwn, dm, getAuthor, loadCard, myEvents, pendingEvents, priceText, rejectEvent, reviewButtons, setAuthorFlag, submitEvent, cardText,
+  approveEvent, cancelOwn, dm, getAuthor, loadCard, myEvents, pendingEvents, priceText, rejectEvent, reviewButtons, setAuthorFlag, cardText,
   type Ctx as UCtx,
 } from "./userEvents.ts";
 
@@ -22,180 +25,70 @@ export const isAdminId = (env: Env, id?: number) => !!id && !!env.ADMIN_TELEGRAM
 const uctx = (c: Ctx): UCtx => ({ env: c.env, f: c.f, now: c.now });
 const nowOf = (c: Ctx) => c.now ?? new Date();
 
-// ---------------------------------------------------------------- /suggest
-const CITY_RU: Record<City, string> = { parma: "Парма", milano: "Милан", bologna: "Болонья" };
-const STEPS = ["city", "type", "title", "date", "time", "place", "price", "link", "desc", "preview"] as const;
-type Step = (typeof STEPS)[number];
-type State = { step: Step; data: Record<string, unknown>; chat: number; mid: number | null; at: number };
-const KEY = (id: number) => `sg:${id}`;
-const TTL_MS = 30 * 60_000;
-const CANCEL: Button = { text: "Отменить", callback_data: "sg:x" };
+// ---------------------------------------------------------------- /suggest (a place, by type)
+// One message edited through inline buttons. The steps and fields come from src/suggest/schemas.ts, the state machine is src/suggest/engine.ts,
+// drafts live 24 h in suggest_drafts. Typed answers are deleted from the chat; links are never fetched here.
+const closeText = (r: PlaceResult) =>
+  r.ok ? (r.status === "ok" ? "Опубликовано! Спасибо 🙌" : "Отправлено на модерацию. Напишу, когда модератор решит. Статус: /myevents")
+    : r.code === "duplicate" ? `Такое место уже есть. Спасибо!${r.existingHtml ? "\n\n" + r.existingHtml : ""}`
+    : `Не отправлено: ${esc(r.error)}`;
 
-function priceLine(p: Submission["price"]) {
-  return p === null ? "не указана" : p.kind === "free" ? "бесплатно" : `€${p.amount}`;
-}
-
-function screen(st: State, today: string, notice?: string): { text: string; buttons: Button[][] } {
-  const n = STEPS.indexOf(st.step) + 1;
-  const head = `<b>Предложить событие</b> · шаг ${n} из ${STEPS.length}${notice ? `\n⚠️ ${esc(notice)}` : ""}\n\n`;
-  const d = st.data;
-  switch (st.step) {
-    case "city":
-      return { text: head + "В каком городе?", buttons: [CITIES.map((c) => ({ text: CITY_RU[c], callback_data: `sg:c:${c}` })), [CANCEL]] };
-    case "type": {
-      const rows: Button[][] = [];
-      for (let i = 0; i < SUBMIT_TYPES.length; i += 2) rows.push(SUBMIT_TYPES.slice(i, i + 2).map((t) => ({ text: t.label, callback_data: `sg:t:${t.id}` })));
-      return { text: head + "Какой тип события?", buttons: [...rows, [CANCEL]] };
-    }
-    case "title":
-      return { text: head + "Название? (3–80 символов)", buttons: [[CANCEL]] };
-    case "date": {
-      const days: Button[] = [];
-      for (let i = 0; i < 7; i++) {
-        const k = addDays(today, i);
-        days.push({ text: `${weekdayShort(parseRomeDay(k))} ${k.slice(8)}.${k.slice(5, 7)}`, callback_data: `sg:d:${k}` });
-      }
-      return { text: head + "Дата? Выберите день или напишите ДД.ММ (до 180 дней вперёд).", buttons: [days.slice(0, 4), days.slice(4), [CANCEL]] };
-    }
-    case "time":
-      return {
-        text: head + "Время? Выберите или напишите ЧЧ:ММ.",
-        buttons: [[18, 19, 20, 21].map((h) => ({ text: `${h}:00`, callback_data: `sg:tm:${h}00` })), [{ text: "Без времени", callback_data: "sg:tm:-" }], [CANCEL]],
-      };
-    case "place":
-      return { text: head + "Название места? (2–80 символов)", buttons: [[CANCEL]] };
-    case "price":
-      return { text: head + "Цена? Напишите число (например 12) или нажмите кнопку.", buttons: [[{ text: "Бесплатно", callback_data: "sg:p:free" }, { text: "Пропустить", callback_data: "sg:p:-" }], [CANCEL]] };
-    case "link":
-      return { text: head + "Ссылка? Только https://…", buttons: [[{ text: "Пропустить", callback_data: "sg:l:-" }], [CANCEL]] };
-    case "desc":
-      return { text: head + "Описание? (до 300 символов)", buttons: [[{ text: "Пропустить", callback_data: "sg:s:-" }], [CANCEL]] };
-    default: {
-      const v = validateSubmission(d, new Date(parseRomeDay(today).getTime() + 12 * 3600_000));
-      const s = v.ok ? v.value : null;
-      const lines = s
-        ? [
-            "<b>Проверьте событие</b>",
-            `<b>${esc(s.title)}</b>`,
-            `Тип: ${esc(activityLabelOf(s.type))}`,
-            `Город: ${CITY_RU[s.city]}`,
-            `Когда: ${dayMonth(parseRomeDay(s.date))}${s.time ? " " + s.time : ""}`,
-            `Место: ${esc(s.place)}`,
-            `Цена: ${priceLine(s.price)}`,
-            s.link ? `Ссылка: ${esc(s.link)}` : null,
-            s.description ? esc(s.description) : null,
-            "",
-            "После проверки модератором оно появится в афише с пометкой «👥 от участников».",
-          ].filter((x) => x !== null)
-        : ["Что-то не так с данными, начните заново: /suggest"];
-      return { text: lines.join("\n"), buttons: [[{ text: "Отправить", callback_data: "sg:go" }, CANCEL]] };
-    }
+async function render(c: Ctx, userId: number, d: StoredDraft, notice?: string) {
+  const now = nowOf(c);
+  const today = romeDate(now);
+  const v = d.step === "preview" ? validateDraft(d.data, now) : null;
+  const sc = screen(d, today, notice, v ? (v.ok ? previewHtml(v.value, now) : "Что-то не так с данными: " + esc(v.error)) : undefined);
+  if (d.mid) {
+    const r = await editMessage(d.chat, d.mid, sc.text, c.env, c.f, sc.buttons);
+    if (r.ok || /not modified/i.test(r.description)) return void (await saveDraft(c.db, userId, d, now));
   }
+  const r = await sendMessage(d.chat, sc.text, sc.buttons, c.env, c.f);
+  if (r.ok) d.mid = r.result.message_id;
+  await saveDraft(c.db, userId, d, now);
 }
-
-async function render(c: Ctx, userId: number, st: State, notice?: string) {
-  const { text, buttons } = screen(st, romeDate(nowOf(c)), notice);
-  st.at = nowOf(c).getTime();
-  if (st.mid) {
-    const r = await editMessage(st.chat, st.mid, text, c.env, c.f, buttons);
-    if (r.ok || /not modified/i.test(r.description)) return void (await setState(c.db, KEY(userId), st));
-  }
-  const r = await sendMessage(st.chat, text, buttons, c.env, c.f);
-  if (r.ok) st.mid = r.result.message_id;
-  await setState(c.db, KEY(userId), st);
-}
-
-const loadState = async (c: Ctx, userId: number): Promise<State | null> => {
-  const st = await getState<State>(c.db, KEY(userId));
-  if (!st) return null;
-  if (nowOf(c).getTime() - st.at > TTL_MS) {
-    await c.db.query("DELETE FROM app_state WHERE key = $1", [KEY(userId)]);
-    return null;
-  }
-  return st;
-};
-const nextStep = (st: State) => {
-  st.step = STEPS[STEPS.indexOf(st.step) + 1];
-};
 
 async function startSuggest(c: Ctx, userId: number, chat: number) {
-  if ((await getAuthor(c.db, userId)).banned) return void (await sendMessage(chat, "Вы не можете предлагать события.", undefined, c.env, c.f));
-  const st: State = { step: "city", data: {}, chat, mid: null, at: nowOf(c).getTime() };
-  await render(c, userId, st);
+  if ((await getAuthor(c.db, userId)).banned) return void (await sendMessage(chat, "Вы не можете предлагать места.", undefined, c.env, c.f));
+  const pref = (await c.db.query("SELECT city FROM bot_user_prefs WHERE telegram_id = $1", [userId]).catch(() => ({ rows: [] as { city: string | null }[] }))).rows[0]?.city;
+  const d = startDraft(CITIES.includes(pref as City) ? (pref as City) : null, chat);
+  await deleteOldForm(c, userId, chat);
+  await render(c, userId, d);
 }
-
-// Applies one answer (typed or from a button) to the current step. Returns an error text, or null when accepted.
-function apply(st: State, value: string, c: Ctx): string | null {
-  const today = romeDate(nowOf(c));
-  switch (st.step) {
-    case "title": {
-      const r = checkTitle(value);
-      if (!r.ok) return r.error;
-      st.data.title = r.value;
-      return null;
-    }
-    case "date": {
-      const iso = /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : (() => { const d = parseDay(value, today); return d && d.kind === "day" ? d.date : null; })();
-      const r = checkDate(iso ?? "", nowOf(c));
-      if (!r.ok) return iso ? r.error : "Не понял дату. Напишите ДД.ММ, например 24.12";
-      st.data.date = r.value;
-      return null;
-    }
-    case "time": {
-      if (value === "-") {
-        st.data.time = null;
-        return null;
-      }
-      const r = checkTime(/^\d{4}$/.test(value) ? `${value.slice(0, 2)}:${value.slice(2)}` : value);
-      if (!r.ok) return r.error;
-      st.data.time = r.value;
-      return null;
-    }
-    case "place": {
-      const r = checkPlace(value);
-      if (!r.ok) return r.error;
-      st.data.place = r.value;
-      return null;
-    }
-    case "price": {
-      const r = checkPrice(value === "-" ? null : value);
-      if (!r.ok) return r.error;
-      st.data.price = r.value;
-      return null;
-    }
-    case "link": {
-      const r = checkLink(value === "-" ? null : value);
-      if (!r.ok) return r.error;
-      st.data.link = r.value;
-      return null;
-    }
-    case "desc": {
-      const r = checkDescription(value === "-" ? null : value);
-      if (!r.ok) return r.error;
-      st.data.description = r.value;
-      return null;
-    }
-    default:
-      return "Выберите вариант кнопкой";
-  }
-}
-
-async function advanceWith(c: Ctx, userId: number, st: State, value: string) {
-  const err = apply(st, value, c);
-  if (err) return render(c, userId, st, err);
-  nextStep(st);
-  return render(c, userId, st);
+async function deleteOldForm(c: Ctx, userId: number, chat: number) {
+  const old = await loadDraft(c.db, userId, nowOf(c));
+  if (old?.mid) await editMessage(old.chat, old.mid, "Эта форма заменена новой.", c.env, c.f).catch(() => {});
+  void chat;
 }
 
 export async function handleSuggestText(m: Msg, c: Ctx): Promise<boolean> {
   const userId = m.from?.id;
   if (!userId || m.chat.type !== "private" || !m.text) return false;
-  const st = await loadState(c, userId);
-  if (!st) return false;
-  if (["city", "type", "preview"].includes(st.step)) return false; // button steps: free text goes to the public handler
+  const d = await loadDraft(c.db, userId, nowOf(c));
+  if (!d || d.chat !== m.chat.id) return false;
+  if (!wantsText(d)) return false; // button steps: free text goes to the public handler
   if (m.message_id) tg("deleteMessage", { chat_id: m.chat.id, message_id: m.message_id }, c.env, c.f).catch(() => {}); // keep the chat to one message
-  await advanceWith(c, userId, st, m.text.trim());
-  return true;
+  const clean = stripMentions(m.text.trim());
+  const r = typed(d, clean.text, nowOf(c));
+  return void (await afterStep(c, userId, d, r, clean.stripped ? MENTION_NOTICE : undefined)), true;
+}
+
+async function afterStep(c: Ctx, userId: number, d: StoredDraft, r: StepResult, extraNotice?: string) {
+  if (r.done === "cancel") return finishCancel(c, userId, d);
+  if (r.done === "submit") return finishSubmit(c, userId, d);
+  const notice = [r.error, r.notice, extraNotice].filter(Boolean).join(" ");
+  return render(c, userId, d, notice || undefined);
+}
+async function finishCancel(c: Ctx, userId: number, d: StoredDraft) {
+  await deleteDraft(c.db, userId);
+  if (d.mid) await editMessage(d.chat, d.mid, "Отменено.", c.env, c.f);
+}
+async function finishSubmit(c: Ctx, userId: number, d: StoredDraft) {
+  await deleteDraft(c.db, userId); // a second click finds no form: no double submit
+  const r = await submitPlace(c.db, userId, d.data, uctx(c));
+  if (!r.ok && r.code === "invalid") { await saveDraft(c.db, userId, d, nowOf(c)); return render(c, userId, d, r.error); }
+  const text = closeText(r);
+  if (d.mid) await editMessage(d.chat, d.mid, text, c.env, c.f);
+  else await sendMessage(d.chat, text, undefined, c.env, c.f);
 }
 
 export async function handleSuggestCommand(name: "suggest" | "myevents", m: Msg, c: Ctx): Promise<void> {
@@ -209,9 +102,14 @@ export async function handleSuggestCommand(name: "suggest" | "myevents", m: Msg,
 async function showMyEvents(c: Ctx, userId: number, chat: number) {
   const list = await myEvents(c.db, userId, nowOf(c));
   if (!list.length) return void (await sendMessage(chat, "Вы пока ничего не предлагали. Попробуйте /suggest", undefined, c.env, c.f));
-  const lines = list.map((e) => `${e.statusLabel} · <b>${esc(e.title)}</b>\n   ${dayMonth(new Date(e.startAt))}${e.allDay ? "" : " " + romeTime(new Date(e.startAt))} · ${esc(e.place)}${e.status === "rejected" && e.note ? `\n   Причина: ${esc(e.note)}` : ""}`);
-  const buttons: Button[][] = list.filter((e) => e.upcoming && ["needs_review", "ok"].includes(e.status)).slice(0, 8).map((e) => [{ text: `Отменить: ${e.title.slice(0, 30)}`, callback_data: `my:c:${e.id}` }]);
-  await sendMessage(chat, `<b>Мои события</b>\n\n${lines.join("\n")}`, buttons.length ? buttons : undefined, c.env, c.f);
+  const lines = list.map((e) => {
+    const where = e.suggestKind
+      ? `${CITY_RU[e.city]} · ${esc(e.address ?? e.place)}`
+      : `${dayMonth(new Date(e.startAt))}${e.allDay ? "" : " " + romeTime(new Date(e.startAt))} · ${esc(e.place)}`;
+    return `${e.statusLabel} · <b>${esc(e.title)}</b>\n   ${where}${e.status === "rejected" && e.note ? `\n   Причина: ${esc(e.note)}` : ""}`;
+  });
+  const buttons: Button[][] = list.filter((e) => (e.suggestKind ? ["needs_review"] : ["needs_review", "ok"]).includes(e.status) && e.upcoming).slice(0, 8).map((e) => [{ text: `Отменить: ${e.title.slice(0, 30)}`, callback_data: `my:c:${e.id}` }]);
+  await sendMessage(chat, `<b>Мои предложения</b>\n\n${lines.join("\n")}`, buttons.length ? buttons : undefined, c.env, c.f);
 }
 
 export async function handleSuggestCallback(cb: Cb, c: Ctx): Promise<void> {
@@ -223,37 +121,17 @@ export async function handleSuggestCallback(cb: Cb, c: Ctx): Promise<void> {
   if (data.startsWith("my:c:")) {
     const r = await cancelOwn(c.db, data.slice(5), userId, nowOf(c)); // only the author's own event matches
     await ack(r.ok ? (r.changed ? "Отменено" : "Уже отменено") : r.error);
-    if (r.ok && cb.message) await editMessage(cb.message.chat.id, cb.message.message_id, "Событие отменено. Список: /myevents", c.env, c.f);
+    if (r.ok && cb.message) await editMessage(cb.message.chat.id, cb.message.message_id, "Отменено. Список: /myevents", c.env, c.f);
     return;
   }
 
-  const st = await loadState(c, userId);
-  if (!st || !cb.message || cb.message.chat.id !== st.chat || (st.mid && cb.message.message_id !== st.mid)) {
+  const d = await loadDraft(c.db, userId, nowOf(c));
+  if (!d || !cb.message || cb.message.chat.id !== d.chat || (d.mid && cb.message.message_id !== d.mid)) {
     return void (await ack("Эта форма устарела. Начните заново: /suggest"));
   }
   await ack();
-  if (data === "sg:x") {
-    await c.db.query("DELETE FROM app_state WHERE key = $1", [KEY(userId)]);
-    await editMessage(st.chat, st.mid ?? cb.message.message_id, "Отменено.", c.env, c.f);
-    return;
-  }
-  const [, kind, val] = data.split(":");
-  if (kind === "c" && st.step === "city" && CITIES.includes(val as City)) { st.data.city = val; nextStep(st); return render(c, userId, st); }
-  if (kind === "t" && st.step === "type" && isActivityId(val)) { st.data.type = val as ActivityId; nextStep(st); return render(c, userId, st); }
-  if (kind === "d" && st.step === "date") return advanceWith(c, userId, st, val);
-  if (kind === "tm" && st.step === "time") return advanceWith(c, userId, st, val);
-  if (kind === "p" && st.step === "price") return advanceWith(c, userId, st, val === "free" ? "бесплатно" : "-");
-  if (kind === "l" && st.step === "link") return advanceWith(c, userId, st, "-");
-  if (kind === "s" && st.step === "desc") return advanceWith(c, userId, st, "-");
-  if (data === "sg:go" && st.step === "preview") {
-    await c.db.query("DELETE FROM app_state WHERE key = $1", [KEY(userId)]); // a second click finds no form: no double submit
-    const r = await submitEvent(c.db, userId, st.data, uctx(c));
-    const text = r.ok ? (r.status === "ok" ? "Опубликовано! Спасибо 🙌" : "Отправлено на проверку. Напишу, когда модератор решит. Статус: /myevents") : `Не отправлено: ${esc(r.error)}`;
-    await editMessage(st.chat, st.mid ?? cb.message.message_id, text, c.env, c.f);
-    return;
-  }
-  // a stale button for another step: show the current screen again
-  return render(c, userId, st);
+  const r = press(d, data, nowOf(c), romeDate(nowOf(c)));
+  return afterStep(c, userId, d, r);
 }
 
 // ---------------------------------------------------------------- moderation (admin only)
@@ -269,14 +147,15 @@ export async function handleModerationCallback(cb: Cb, c: Ctx): Promise<void> {
   const chat = cb.message?.chat.id ?? Number(c.env.ADMIN_TELEGRAM_ID);
   const edit = (t: string, b?: Button[][]) => (cb.message ? editMessage(chat, cb.message.message_id, t, c.env, c.f, b) : sendMessage(chat, t, b, c.env, c.f));
   const card = await loadCard(c.db, id);
-  const title = card ? `<b>${esc(card.title)}</b>` : "событие";
+  const place = !!card?.suggest_kind;
+  const title = card ? `<b>${esc(card.title)}</b>` : place ? "место" : "событие";
 
   if (action === "ok") {
     const r = await approveEvent(c.db, id);
     await ack(r.changed ? "Одобрено" : "Уже обработано");
     if (!r.changed) return;
     await edit(`✅ Одобрено: ${title}`);
-    await dm(r.authorId, `✅ Ваше событие «${esc(r.title)}» одобрено и опубликовано. Спасибо!`, uctx(c));
+    await dm(r.authorId, `✅ Ваш${place ? "е место" : "е событие"} «${esc(r.title)}» ${place ? "принято" : "одобрено и опубликовано"}. Спасибо!`, uctx(c));
     if (r.trustedNow) await sendMessage(chat, `⭐ Автор ${r.authorId} одобрен ${3}-й раз и теперь доверенный: его события публикуются сразу. Отменить: /untrust ${r.authorId}`, undefined, c.env, c.f);
   } else if (action === "no") {
     if (!card || card.status === "rejected" || card.status === "cancelled") return void (await ack("Уже обработано"));
@@ -294,7 +173,7 @@ export async function handleModerationCallback(cb: Cb, c: Ctx): Promise<void> {
     await ack();
     if (!card) return;
     await setState(c.db, EDIT_KEY(chat), { id });
-    await sendMessage(chat, `Правка: ${title}\nПришлите «поле: значение», где поле — название, дата, время, место, цена, ссылка, описание. «готово» — закончить.`, undefined, c.env, c.f);
+    await sendMessage(chat, place ? `Правка: ${title}\nПришлите «поле: значение», где поле — название, адрес, ссылка, заметка. «-» вместо значения очищает необязательное поле. «готово» — закончить.` : `Правка: ${title}\nПришлите «поле: значение», где поле — название, дата, время, место, цена, ссылка, описание. «готово» — закончить.`, undefined, c.env, c.f);
   } else if (action === "ban") {
     if (!card) return void (await ack());
     const authorId = Number(card.submitted_by_telegram_id);
@@ -310,7 +189,7 @@ async function finishReject(c: Ctx, id: string, reason: string | null, chat: num
   const text = r.changed ? `❌ Отклонено: <b>${esc(card?.title ?? "")}</b>${reason ? `\nПричина: ${esc(reason)}` : ""}` : "Уже обработано.";
   if (mid) await editMessage(chat, mid, text, c.env, c.f);
   else await sendMessage(chat, text, undefined, c.env, c.f);
-  if (r.changed) await dm(r.authorId, `❌ Событие «${esc(r.title)}» не прошло проверку.${reason ? `\nПричина: ${esc(reason)}` : ""}`, uctx(c));
+  if (r.changed) await dm(r.authorId, `❌ ${card?.suggest_kind ? "Место" : "Событие"} «${esc(r.title)}» не прошло проверку.${reason ? `\nПричина: ${esc(reason)}` : ""}`, uctx(c));
 }
 
 const FIELD_ALIASES: Record<string, string> = { название: "title", дата: "date", время: "time", место: "place", цена: "price", ссылка: "link", описание: "description" };
@@ -335,6 +214,12 @@ export async function handleAdminText(m: Msg, c: Ctx): Promise<boolean> {
     return true;
   }
   const mm = text.match(/^([^:]{3,12}):\s*([\s\S]+)$/);
+  const isPlace = !!(await loadCard(c.db, ed.id))?.suggest_kind;
+  if (isPlace && mm) {
+    const r = await adminEditPlace(c.db, ed.id, mm[1].trim(), stripMentions(mm[2]).text, nowOf(c));
+    await sendMessage(chat, r.ok ? "Сохранено. Ещё поле или «готово»." : `Не сохранено: ${esc(r.error)}`, undefined, c.env, c.f);
+    return true;
+  }
   const field = mm ? FIELD_ALIASES[mm[1].trim().toLowerCase()] : null;
   if (!mm || !field) {
     await sendMessage(chat, "Формат: «поле: значение». Поля: название, дата, время, место, цена, ссылка, описание. «готово» — закончить.", undefined, c.env, c.f);

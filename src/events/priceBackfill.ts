@@ -36,7 +36,7 @@ export async function planPrices(db: Db, o: PriceBackfillOptions & { fetcher: Fe
   for (const c of cands) {
     const has = c.now.type !== "unknown";
     const base: PricePlanItem = { id: c.id, title: c.title, kind: meta.get(c.id) === "exhibition" ? "exhibition" : "event", pages: c.pages, state: "skip" };
-    if (has && (c.price_by === "manual" || c.price_by === "source")) { alreadyPriced++; continue; }
+    if (has && (c.price_by === "manual" || c.price_by === "user" || c.price_by === "source")) { alreadyPriced++; continue; }
     if (!c.pages.length) { items.push({ ...base, reason: "no url" }); continue; }
     const forced = !!o.force && !!only;
     if (!forced && c.price_checked_at && c.price_checked_at.getTime() > recheckBefore) {

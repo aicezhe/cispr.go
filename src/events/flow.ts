@@ -44,23 +44,28 @@ export const forgetPrefs = (q: Queryable, userId: number) => q.query("DELETE FRO
 // ---- screens
 const back = (to: "c" | "d" | "t", text: string): Button[] => [{ text, callback_data: `f:b:${to}` }];
 
-export function calendarScreen(month: string, today: string): { text: string; buttons: Button[][] } {
+export type CalPrefix = { month: string; day: string; noop: string };
+const FLOW_CAL: CalPrefix = { month: "f:m:", day: "f:d:", noop: "f:x" };
+/** The month grid of the date picker (month header, weekdays, days). Shared by the flow and /suggest; only the callback prefixes and the horizon differ. */
+export function calendarRows(month: string, today: string, p: CalPrefix = FLOW_CAL, days = FLOW_DAYS_AHEAD): Button[][] {
   const { y, m } = parseKey(`${month}-01`);
-  const noop = (text: string): Button => ({ text, callback_data: "f:x" });
+  const noop = (text: string): Button => ({ text, callback_data: p.noop });
   const prev = shiftMonth(y, m, -1);
   const next = shiftMonth(y, m, 1);
   const ym = (p: { y: number; m: number }) => `${p.y}-${String(p.m).padStart(2, "0")}`;
-  const can = (d: number) => canShift(y, m, d, today, FLOW_DAYS_AHEAD);
+  const can = (d: number) => canShift(y, m, d, today, days);
   const rows: Button[][] = [
-    [can(-1) ? { text: "‹", callback_data: `f:m:${ym(prev)}` } : noop(" "), noop(`${MONTHS[m - 1]} ${y}`), can(1) ? { text: "›", callback_data: `f:m:${ym(next)}` } : noop(" ")],
+    [can(-1) ? { text: "‹", callback_data: `${p.month}${ym(prev)}` } : noop(" "), noop(`${MONTHS[m - 1]} ${y}`), can(1) ? { text: "›", callback_data: `${p.month}${ym(next)}` } : noop(" ")],
     WEEKDAYS.map((w) => noop(w)),
   ];
   const cells = monthGrid(y, m);
   for (let i = 0; i < cells.length; i += 7) {
-    rows.push(cells.slice(i, i + 7).map((k) => (!k ? noop(" ") : dayState(k, today, FLOW_DAYS_AHEAD) === "ok" ? { text: String(parseKey(k).d), callback_data: `f:d:${k}` } : noop("·"))));
+    rows.push(cells.slice(i, i + 7).map((k) => (!k ? noop(" ") : dayState(k, today, days) === "ok" ? { text: String(parseKey(k).d), callback_data: `${p.day}${k}` } : noop("·"))));
   }
-  rows.push(back("d", "‹ Назад"));
-  return { text: "Выберите дату (сегодня и ближайшие 60 дней).", buttons: rows };
+  return rows;
+}
+export function calendarScreen(month: string, today: string): { text: string; buttons: Button[][] } {
+  return { text: "Выберите дату (сегодня и ближайшие 60 дней).", buttons: [...calendarRows(month, today), back("d", "‹ Назад")] };
 }
 
 export function screenFor(st: FlowState, pref: City | null, today: string): { view: "city" | "day" | "cal" | "type" | "result"; text: string; buttons: Button[][] } {
@@ -196,7 +201,7 @@ export async function handleFlowCallback(cb: Cb, c: Ctx): Promise<void> {
   st.page = 0;
   if (data === "f:sg") {
     await ack();
-    if (chat < 0) return void (await sendMessage(chat, "Предложить событие можно в личных сообщениях: напишите мне /suggest", undefined, c.env, c.f));
+    if (chat < 0) return void (await sendMessage(chat, "Предложить место можно в личных сообщениях: напишите мне /suggest", undefined, c.env, c.f));
     return handleSuggestCommand("suggest", { chat: { id: chat, type: "private" }, from: { id: cb.from.id } }, c);
   }
   if (kind === "c" && CITIES.includes(val as City)) {

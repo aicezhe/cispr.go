@@ -3,6 +3,9 @@
 // Public code paths (digest, bot queries) only ever read status = 'ok'.
 import { inTx, type Db, type Queryable } from "./db.ts";
 import { esc } from "./format.ts";
+import { materialize, dematerialize, isExhibitionKind } from "./placeMaterialize.ts";
+import { previewHtml } from "./placePreview.ts";
+import { placeCard } from "../suggest/card.ts";
 import { normalizeItem } from "./normalize.ts";
 import { fingerprint } from "./text.ts";
 import { addDays, dayMonth, endOfRomeDay, romeTime } from "./time.ts";
@@ -23,7 +26,7 @@ export type SubmitResult =
   | { ok: false; code: "invalid" | "banned" | "limit" | "duplicate" | "not_found" | "not_editable"; error: string };
 
 // ---- helpers
-async function userSourceId(q: Queryable, city: City): Promise<string> {
+export async function userSourceId(q: Queryable, city: City): Promise<string> {
   await q.query(
     `INSERT INTO event_sources (city, name, kind, fetch_method, trust_rank, status, enabled, terms_checked_at, robots_ok, added_by)
      VALUES ($1, $2, 'manual_suggestion', 'manual', 4, 'active', true, now(), true, 'seed') ON CONFLICT (city, name) DO NOTHING`,
@@ -63,6 +66,7 @@ type CardRow = {
   id: string; title: string; city: City; start_at: Date; all_day: boolean; place_name: string; category: string; price_type: string; price_from: string | null;
   url: string | null; description_short: string | null; submitted_by_telegram_id: string | number; status: string;
   approved_count?: number; rejected_count?: number; trusted?: boolean;
+  address?: string | null; end_at?: Date | null; suggest_kind?: string | null; suggest_data?: Record<string, unknown> | null;
 };
 const CITY_RU: Record<City, string> = { parma: "Парма", milano: "Милан", bologna: "Болонья" };
 export const priceText = (r: { price_type: string; price_from: string | null }) =>
@@ -71,6 +75,7 @@ const when = (r: { start_at: Date; all_day: boolean }) => `${dayMonth(new Date(r
 const safeLink = (u: string | null) => (u && /^https:\/\//.test(u) ? `<a href="${esc(u).replace(/"/g, "&quot;")}">ссылка</a>` : null);
 
 export function cardText(r: CardRow, head = "🆕 Событие от участника"): string {
+  if (r.suggest_kind && r.suggest_data) return placeCardText(r, head);
   return [
     head,
     `<b>${esc(r.title)}</b>`,
@@ -82,13 +87,24 @@ export function cardText(r: CardRow, head = "🆕 Событие от участ
     `Автор: ${r.submitted_by_telegram_id} (одобрено ${r.approved_count ?? 0}, отклонено ${r.rejected_count ?? 0}${r.trusted ? ", доверенный" : ""})`,
   ].filter(Boolean).join("\n");
 }
+/** The admin's card of a place suggestion: the same card the bot shows, plus the author line. */
+function placeCardText(r: CardRow, head: string): string {
+  const d = r.suggest_data as Record<string, unknown>;
+  const body = isExhibitionKind(d) ? previewHtml(d, new Date(), null) : placeCard(d, { byUsers: true });
+  return [
+    head.replace("Событие", "Место"),
+    CITY_RU[r.city] + (isExhibitionKind(d) ? "" : ""),
+    body,
+    `Автор: ${r.submitted_by_telegram_id} (одобрено ${r.approved_count ?? 0}, отклонено ${r.rejected_count ?? 0}${r.trusted ? ", доверенный" : ""})`,
+  ].join("\n");
+}
 export const reviewButtons = (id: string): Button[][] => [
   [{ text: "Одобрить", callback_data: `um:ok:${id}` }, { text: "Отклонить", callback_data: `um:no:${id}` }],
   [{ text: "Правка", callback_data: `um:ed:${id}` }, { text: "Забанить автора", callback_data: `um:ban:${id}` }],
 ];
 export const hideButtons = (id: string): Button[][] => [[{ text: "Скрыть", callback_data: `um:hide:${id}` }]];
 
-const CARD_SQL = `SELECT e.id, e.title, e.city, e.start_at, e.all_day, e.place_name, e.category, e.price_type, e.price_from, e.url, e.description_short,
+const CARD_SQL = `SELECT e.id, e.title, e.city, e.start_at, e.end_at, e.address, e.suggest_kind, e.suggest_data, e.all_day, e.place_name, e.category, e.price_type, e.price_from, e.url, e.description_short,
   e.submitted_by_telegram_id, e.status, a.approved_count, a.rejected_count, a.trusted
   FROM events e LEFT JOIN event_authors a ON a.telegram_id = e.submitted_by_telegram_id`;
 export async function loadCard(q: Queryable, id: string): Promise<CardRow | null> {
@@ -121,7 +137,7 @@ export async function submitEvent(db: Db, telegramId: number, raw: unknown, ctx:
     const author = await getAuthor(q, telegramId);
     if (author.banned) return { ok: false, code: "banned", error: "Вы не можете предлагать события." };
     const c = (await q.query(
-      `SELECT count(*) FILTER (WHERE submitted_at > $2)::int AS d, count(*) FILTER (WHERE submitted_at > $3)::int AS w FROM events WHERE submitted_by_telegram_id = $1`,
+      `SELECT count(*) FILTER (WHERE submitted_at > $2)::int AS d, count(*) FILTER (WHERE submitted_at > $3)::int AS w FROM events WHERE submitted_by_telegram_id = $1 AND suggest_kind IS NULL`,
       [telegramId, new Date(now.getTime() - 86_400_000), new Date(now.getTime() - 7 * 86_400_000)],
     )).rows[0];
     if (c.d >= LIMIT_PER_DAY) return { ok: false, code: "limit", error: `Не больше ${LIMIT_PER_DAY} событий в сутки. Попробуйте завтра.` };
@@ -140,17 +156,18 @@ export async function submitEvent(db: Db, telegramId: number, raw: unknown, ctx:
 }
 
 // ---- author self-service
+const PLACE_STATUS_RU: Record<string, string> = { needs_review: "🕓 на модерации", ok: "✅ принято", rejected: "❌ отклонено", cancelled: "🚫 отменено" };
 const STATUS_RU: Record<string, string> = { needs_review: "🕓 на проверке", ok: "✅ опубликовано", rejected: "❌ отклонено", cancelled: "🚫 отменено" };
-export type MyEvent = { id: string; title: string; city: City; startAt: string; allDay: boolean; place: string; status: string; statusLabel: string; note: string | null; upcoming: boolean; description: string | null; url: string | null; priceType: string; priceFrom: number | null };
+export type MyEvent = { suggestKind: string | null; address: string | null; id: string; title: string; city: City; startAt: string; allDay: boolean; place: string; status: string; statusLabel: string; note: string | null; upcoming: boolean; description: string | null; url: string | null; priceType: string; priceFrom: number | null };
 
 export async function myEvents(q: Queryable, telegramId: number, now = new Date()): Promise<MyEvent[]> {
   const r = await q.query(
-    `SELECT id, title, city, start_at, all_day, place_name, status, moderation_note, description_short, url, price_type, price_from, COALESCE(end_at, start_at) > $2 AS upcoming
+    `SELECT id, title, city, start_at, all_day, place_name, address, suggest_kind, status, moderation_note, description_short, url, price_type, price_from, COALESCE(end_at, start_at) > $2 AS upcoming
      FROM events WHERE submitted_by_telegram_id = $1 ORDER BY submitted_at DESC LIMIT 20`,
     [telegramId, now],
   );
   return r.rows.map((x) => ({
-    id: x.id, title: x.title, city: x.city, startAt: new Date(x.start_at).toISOString(), allDay: x.all_day, place: x.place_name, status: x.status, statusLabel: STATUS_RU[x.status] ?? x.status,
+    suggestKind: x.suggest_kind, address: x.address, id: x.id, title: x.title, city: x.city, startAt: new Date(x.start_at).toISOString(), allDay: x.all_day, place: x.place_name, status: x.status, statusLabel: (x.suggest_kind ? PLACE_STATUS_RU : STATUS_RU)[x.status] ?? x.status,
     note: x.moderation_note, upcoming: x.upcoming, description: x.description_short, url: x.url, priceType: x.price_type, priceFrom: x.price_from === null ? null : Number(x.price_from),
   }));
 }
@@ -211,6 +228,7 @@ export async function approveEvent(db: Db, id: string): Promise<Decision> {
     const count = author.approved_count + 1;
     const trustedNow = !author.trusted && !author.banned && count >= TRUST_AFTER;
     await q.query("UPDATE event_authors SET approved_count = $2, trusted = trusted OR $3, updated_at = now() WHERE telegram_id = $1", [authorId, count, trustedNow]);
+    await materialize(q, id); // a suggested place becomes a venue (no-op for events)
     return { changed: true, authorId, title: r.rows[0].title, trustedNow };
   });
 }
@@ -225,6 +243,7 @@ export async function rejectEvent(db: Db, id: string, reason: string | null): Pr
     if (!r.rows[0]) return { changed: false };
     const authorId = Number(r.rows[0].a);
     await getAuthor(q, authorId);
+    await dematerialize(q, id); // a venue created from this suggestion goes with it
     await q.query("UPDATE event_authors SET rejected_count = rejected_count + 1, updated_at = now() WHERE telegram_id = $1", [authorId]);
     return { changed: true, authorId, title: r.rows[0].title, reason: note };
   });
