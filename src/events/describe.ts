@@ -113,7 +113,7 @@ export async function callDescriptionModel(env: Env, source: string, f: typeof f
 export const PAGE_URL = "COALESCE(NULLIF(e.url, ''), CASE WHEN e.category = 'exhibition' THEN v.exhibitions_url END)";
 export type Candidate = { id: string; title: string; url: string; city: City; primary_source_id: string | null; description_short: string | null; description_by: string | null; description_source_hash: string | null };
 export type CallLog = { id: string; title: string; model: string; input: number; output: number; costUsd: number; result: "written" | "rejected" | "error"; reason?: string };
-export type OneResult = { status: "written" | "rejected" | "skipped" | "error"; reason?: string; call?: CallLog; summary?: string };
+export type OneResult = { status: "written" | "rejected" | "skipped" | "error"; reason?: string; call?: CallLog; summary?: string; evidenceCount?: number };
 export type DescribeCtx = { env: Env; fetcher: Fetcher; f?: typeof fetch; now: Date; force?: boolean };
 
 async function sourceCategory(q: Queryable, eventId: string): Promise<string | null> {
@@ -169,12 +169,32 @@ export async function describeOne(db: Db, c: Candidate, ctx: DescribeCtx): Promi
     [c.id, v.summary, JSON.stringify(v.evidence), c.url, hash, ctx.now, PROMPT_VERSION, ctx.force === true],
   );
   if (!w.rowCount) return { status: "skipped", reason: "the event was given a description meanwhile", call: log("rejected", "not written: description appeared meanwhile") };
-  return { status: "written", summary: v.summary, call: log("written") };
+  return { status: "written", summary: v.summary, evidenceCount: v.evidence.length, call: log("written") };
 }
 
 // ---- the pass after an ingest
 export type DescribeReport = { model: string; promptVersion: string; calls: number; inputTokens: number; outputTokens: number; costUsd: number; written: number; rejected: number; skipped: number; errors: number; capped: boolean; details: CallLog[]; notes: string[] };
 export type PassOptions = { env?: Env; fetcher?: Fetcher; f?: typeof fetch; now?: Date; city?: City; maxCalls?: number };
+
+export type SourceUsage = Map<string, { calls: number; input: number; output: number; cost: number }>;
+/** Tokens and estimated cost go to the latest ingestion_runs row of each event's source (a new row when the source has none). */
+export async function recordUsage(db: Db, perSource: SourceUsage): Promise<void> {
+  await inTx(db, async (q) => {
+    for (const [sourceId, s] of perSource) {
+      const u = await q.query(
+        `UPDATE ingestion_runs SET description_calls = description_calls + $2, input_tokens = input_tokens + $3, output_tokens = output_tokens + $4, est_cost_usd = est_cost_usd + $5
+         WHERE id = (SELECT id FROM ingestion_runs WHERE source_id = $1 ORDER BY started_at DESC LIMIT 1)`,
+        [sourceId, s.calls, s.input, s.output, s.cost],
+      );
+      if (!u.rowCount) {
+        await q.query(
+          "INSERT INTO ingestion_runs (source_id, status, finished_at, description_calls, input_tokens, output_tokens, est_cost_usd) VALUES ($1,'ok',now(),$2,$3,$4,$5)",
+          [sourceId, s.calls, s.input, s.output, s.cost],
+        );
+      }
+    }
+  });
+}
 
 export async function describePass(db: Db, o: PassOptions = {}): Promise<DescribeReport | null> {
   const env = o.env ?? process.env;
@@ -189,7 +209,7 @@ export async function describePass(db: Db, o: PassOptions = {}): Promise<Describ
        WHERE e.status IN ('ok', 'needs_review') AND (e.description_short IS NULL OR e.description_short = '') AND ${PAGE_URL} IS NOT NULL
          AND e.submitted_by_telegram_id IS NULL                       -- never fetch links typed in by users
          AND (e.description_by IS NULL OR e.description_by NOT IN ('manual', 'user'))
-         AND COALESCE(e.end_at, e.start_at) >= $1
+         AND (e.permanent OR v.type = 'permanent_place' OR COALESCE(e.end_at, e.start_at) >= $1)
          AND (e.description_generated_at IS NULL OR e.description_generated_at < $1::timestamptz - interval '${RECHECK_AFTER_DAYS} days')
          AND ($2::text IS NULL OR e.city = $2)
        ORDER BY e.start_at LIMIT 300`,
@@ -234,22 +254,7 @@ export async function describePass(db: Db, o: PassOptions = {}): Promise<Describ
       }
     }
   }
-  // tokens and estimated cost go to the latest ingestion_runs row of each event's source
-  await inTx(db, async (q) => {
-    for (const [sourceId, s] of perSource) {
-      const u = await q.query(
-        `UPDATE ingestion_runs SET description_calls = description_calls + $2, input_tokens = input_tokens + $3, output_tokens = output_tokens + $4, est_cost_usd = est_cost_usd + $5
-         WHERE id = (SELECT id FROM ingestion_runs WHERE source_id = $1 ORDER BY started_at DESC LIMIT 1)`,
-        [sourceId, s.calls, s.input, s.output, s.cost],
-      );
-      if (!u.rowCount) {
-        await q.query(
-          "INSERT INTO ingestion_runs (source_id, status, finished_at, description_calls, input_tokens, output_tokens, est_cost_usd) VALUES ($1,'ok',now(),$2,$3,$4,$5)",
-          [sourceId, s.calls, s.input, s.output, s.cost],
-        );
-      }
-    }
-  });
+  await recordUsage(db, perSource);
   rep.costUsd = Math.round(rep.costUsd * 100_000) / 100_000;
   return rep;
 }
