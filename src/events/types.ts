@@ -39,6 +39,7 @@ export type NormEvent = {
   priceType: PriceType;
   priceFrom: number | null;
   priceTo: number | null;
+  priceReduced?: number | null; // "ridotto": a separate reduced price; from = to = the full price
   url: string | null;
   descriptionShort: string | null;
   sourceUrl: string;

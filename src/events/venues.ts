@@ -130,5 +130,5 @@ async function applyHandData(q: Queryable, id: string, description: string | und
       [id, description.trim()],
     );
   }
-  if (pr && pr.type !== "unknown") await q.query("UPDATE events SET price_type = $2, price_from = $3, price_to = $4 WHERE id = $1", [id, pr.type, pr.from, pr.to]);
+  if (pr && pr.type !== "unknown") await q.query("UPDATE events SET price_type = $2, price_from = $3, price_to = $4, price_reduced = $5 WHERE id = $1", [id, pr.type, pr.from, pr.to, pr.reduced ?? null]);
 }

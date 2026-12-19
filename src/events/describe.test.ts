@@ -12,6 +12,8 @@ import { EXAMPLES, PROMPT_VERSION } from "./prompts/description.ts";
 import { runIngest, upsertBatch } from "./ingest.ts";
 import { addSource, makeDb, TEST_URL } from "./testdb.ts";
 import { romeLocal } from "./time.ts";
+import { parsePrice } from "./price.ts";
+import { priceLabel } from "./format.ts";
 import { seedVenues, validateSeedExhibitions } from "./venues.ts";
 import { MANUAL_EXHIBITIONS } from "./sources.ts";
 
@@ -453,8 +455,8 @@ test("data/exhibitions.json: the file is valid, price and description win and ar
   await reset();
   const file = { city: "parma", venues: [] } as any;
   await seedVenues(h.db, file);
-  const amor = (await h.db.query("SELECT price_type, price_from, price_to FROM events WHERE title = 'AMOR LOCI'")).rows[0];
-  assert.deepEqual([amor.price_type, Number(amor.price_from), Number(amor.price_to)], ["paid", 5, 8]);
+  const amor = (await h.db.query("SELECT price_type, price_from, price_to, price_reduced FROM events WHERE title = 'AMOR LOCI'")).rows[0];
+  assert.deepEqual([amor.price_type, Number(amor.price_from), Number(amor.price_to), Number(amor.price_reduced)], ["paid", 8, 8, 5]);
   // a hand-typed description in the file wins over the model and survives a re-seed
   const x = MANUAL_EXHIBITIONS.find((m) => m.title === "AMOR LOCI")!;
   (x as any).description = "Выставка в музее APE Parma.";
@@ -477,8 +479,8 @@ test("digest: exhibitions do not count towards the minimum; with enough same-day
   const s = await reset();
   const day = 19;
   const ex = (await h.db.query(
-    `INSERT INTO events (city, title, start_at, end_at, all_day, place_name, category, price_type, price_from, price_to, url, description_short, fingerprint, primary_source_id, status)
-     VALUES ('parma','AMOR LOCI',$1,$2,true,'APE Parma Museo','exhibition','paid',5,8,'https://example.org/amor','Выставка в музее APE Parma.','fpx',$3,'ok') RETURNING id`,
+    `INSERT INTO events (city, title, start_at, end_at, all_day, place_name, category, price_type, price_from, price_to, price_reduced, url, description_short, fingerprint, primary_source_id, status)
+     VALUES ('parma','AMOR LOCI',$1,$2,true,'APE Parma Museo','exhibition','paid',8,8,5,'https://example.org/amor','Выставка в музее APE Parma.','fpx',$3,'ok') RETURNING id`,
     [romeLocal(2026, 10, 22, 0), romeLocal(2027, 1, 31, 23, 59), s.id],
   )).rows[0].id;
   const one = async (title: string, hh: number) => h.db.query(
@@ -496,8 +498,23 @@ test("digest: exhibitions do not count towards the minimum; with enough same-day
   assert.equal(ok.status, "preview");
   const text = ok.messages.join("\n");
   assert.match(text, /^🗓 <b>Сегодня в Парме · 19 декабря 2026<\/b>/);
-  assert.match(text, /📍 APE Parma Museo\n<b>AMOR LOCI<\/b> · до 31 января 2027 · от €5\nВыставка в музее APE Parma\.\n🔗 <a href="https:\/\/example\.org\/amor">Подробнее<\/a>/);
+  assert.match(text, /📍 APE Parma Museo\n<b>AMOR LOCI<\/b> · до 31 января 2027 · €8, ред. €5\nВыставка в музее APE Parma\.\n🔗 <a href="https:\/\/example\.org\/amor">Подробнее<\/a>/);
   assert.ok(ex);
   assert.ok(text.length <= 4096);
   assert.ok(tg.calls.every((c) => c.body.disable_web_page_preview !== false && (c.body.link_preview_options?.is_disabled ?? c.body.disable_web_page_preview) !== false));
+});
+
+test("price «intero € 8; ridotto € 5» keeps both prices; «от» only for an open end", () => {
+  const p = parsePrice("intero € 8; ridotto € 5");
+  assert.deepEqual(p, { type: "paid", from: 8, to: 8, reduced: 5 });
+  assert.equal(priceLabel({ priceType: p.type, priceFrom: p.from, priceTo: p.to, priceReduced: p.reduced }), "€8, ред. €5");
+  assert.deepEqual(parsePrice("ridotto € 5, intero € 8"), p);
+  assert.deepEqual(parsePrice("Biglietto intero 12 euro, ridotto 8 euro"), { type: "paid", from: 12, to: 12, reduced: 8 });
+  // "от" only when the source says da / from
+  const open = parsePrice("da € 10");
+  assert.equal(priceLabel({ priceType: open.type, priceFrom: open.from, priceTo: open.to }), "от €10");
+  assert.equal(priceLabel({ priceType: "paid", priceFrom: 5, priceTo: 8 }), "€5–8");
+  const plain = parsePrice("€ 8");
+  assert.equal(priceLabel({ priceType: plain.type, priceFrom: plain.from, priceTo: plain.to }), "€8");
+  assert.equal(parsePrice("da € 10; ridotto € 6").to, null);
 });

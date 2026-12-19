@@ -14,6 +14,7 @@ export type DigestEvent = {
   priceType: PriceType;
   priceFrom: number | null;
   priceTo: number | null;
+  priceReduced?: number | null;
   url: string | null;
   byUsers?: boolean; // suggested by a user (shown with a mark)
   description?: string | null; // short summary (≤200 chars): shown in exhibition blocks
@@ -31,11 +32,16 @@ export const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;")
 const escAttr = (s: string) => esc(s).replace(/"/g, "&quot;");
 
 const money = (n: number) => "€" + (Number.isInteger(n) ? String(n) : n.toFixed(2).replace(".", ","));
-export function priceLabel(e: Pick<DigestEvent, "priceType" | "priceFrom" | "priceTo">): string {
+export function priceLabel(e: Pick<DigestEvent, "priceType" | "priceFrom" | "priceTo"> & { priceReduced?: number | null }): string {
   if (e.priceType === "free") return "бесплатно";
   if (e.priceType === "paid") {
-    // from = to: exact price. A range, or an open end ("da 10 euro", to = null): "от".
-    if (e.priceFrom !== null) return e.priceTo === e.priceFrom ? money(e.priceFrom) : `от ${money(e.priceFrom)}`;
+    // from = to: exact price (plus the reduced one if the source gave it). "от" only for an open end ("da 10 euro", to = null).
+    // A plain range is shown as a range, never collapsed into its lower end.
+    if (e.priceFrom !== null) {
+      if (e.priceTo === null) return `от ${money(e.priceFrom)}`;
+      if (e.priceTo !== e.priceFrom) return `${money(e.priceFrom)}–${money(e.priceTo).slice(1)}`;
+      return e.priceReduced != null ? `${money(e.priceFrom)}, ред. ${money(e.priceReduced)}` : money(e.priceFrom);
+    }
     if (e.priceTo !== null) return money(e.priceTo);
   }
   return "🎟 по ссылке";

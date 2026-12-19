@@ -12,13 +12,13 @@ const CHAT_ENV: Record<City, string> = { parma: "DIGEST_CHAT_PARMA", bologna: "D
 export async function loadDigestEvents(q: Queryable, city: City, today: Date): Promise<DigestEvent[]> {
   // today .. +3 days covers "today" (incl. running exhibitions) and the Friday weekend block.
   const r = await q.query(
-    `SELECT id, title, start_at, end_at, all_day, place_name, category, price_type, price_from, price_to, url, description_short, (submitted_by_telegram_id IS NOT NULL) AS by_users FROM events
+    `SELECT id, title, start_at, end_at, all_day, place_name, category, price_type, price_from, price_to, price_reduced, url, description_short, (submitted_by_telegram_id IS NOT NULL) AS by_users FROM events
      WHERE city = $1 AND status = 'ok' AND start_at <= $3 AND COALESCE(end_at, start_at) >= $2 ORDER BY start_at`,
     [city, startOfRomeDay(today), endOfRomeDay(addDays(today, 3))],
   );
   return r.rows.map((x) => ({
     id: x.id, title: x.title, startAt: new Date(x.start_at), endAt: x.end_at ? new Date(x.end_at) : null, allDay: x.all_day, placeName: x.place_name,
-    category: x.category, priceType: x.price_type, priceFrom: x.price_from === null ? null : Number(x.price_from), priceTo: x.price_to === null ? null : Number(x.price_to), url: x.url, description: x.description_short, byUsers: x.by_users,
+    category: x.category, priceType: x.price_type, priceFrom: x.price_from === null ? null : Number(x.price_from), priceTo: x.price_to === null ? null : Number(x.price_to), priceReduced: x.price_reduced === null ? null : Number(x.price_reduced), url: x.url, description: x.description_short, byUsers: x.by_users,
   }));
 }
 

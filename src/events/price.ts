@@ -1,7 +1,7 @@
 // Price text -> structured price. A price is never invented: if the text does not say, the answer is "unknown".
 import type { PriceType } from "./types.ts";
 
-export type Price = { type: PriceType; from: number | null; to: number | null };
+export type Price = { type: PriceType; from: number | null; to: number | null; reduced?: number | null };
 const UNKNOWN: Price = { type: "unknown", from: null, to: null };
 
 const NUM = "(\\d{1,4}(?:[.,]\\d{1,2})?)";
@@ -13,12 +13,20 @@ const toNum = (s: string) => Number(s.replace(",", "."));
 
 export function parsePrice(text: string | null | undefined): Price {
   if (!text) return UNKNOWN;
+  // "intero € 8; ridotto € 5": a labelled reduced price is kept apart from the full one, never folded into a range
+  const red = text.match(new RegExp(`(?:ridott[oa]|rid\\.|reduced|concession)\\s*:?\\s*(?:(?:€|eur(?:o)?)\\s*)?${NUM}`, "i")) ?? text.match(new RegExp(`${NUM}\\s*(?:€|eur(?:o)?)?\\s*(?:ridott[oa]|reduced)`, "i"));
+  if (red) {
+    const reduced = toNum(red[1]);
+    const rest = text.replace(red[0], " ");
+    const full = parsePrice(rest);
+    if (full.type === "paid" && full.from !== null && full.from > 0 && reduced > 0) return { type: "paid", from: full.from, to: full.to === null ? null : full.from, reduced };
+  }
   const nums: number[] = [];
   for (const re of [BEFORE, AFTER]) for (const m of text.matchAll(re)) nums.push(toNum(m[1]));
   const paid = nums.filter((n) => n > 0);
   if (paid.length) {
     // "da 10 euro" / "a partire da €10" = open-ended: to = null. A single plain price: from = to. A list: min..max.
-    const openEnded = /(?:\bda|a\s+partire\s+da|\bfrom)\s*(?:€|eur(?:o)?\s*)?\d/i.test(text);
+    const openEnded = /(?:\bda|a\s+partire\s+da|\bfrom)\s*(?:(?:€|eur(?:o)?)\s*)?\d/i.test(text);
     return { type: "paid", from: Math.min(...paid), to: openEnded ? null : Math.max(...paid) };
   }
   if (nums.length && nums.every((n) => n === 0)) return { type: "free", from: null, to: null };

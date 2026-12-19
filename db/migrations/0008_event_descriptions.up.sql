@@ -8,6 +8,7 @@ ALTER TABLE events ADD COLUMN IF NOT EXISTS description_source_hash    text;    
 ALTER TABLE events ADD COLUMN IF NOT EXISTS description_by             text;         -- 'llm' | 'manual' | 'user' | null (taken from a source, or none)
 ALTER TABLE events ADD COLUMN IF NOT EXISTS description_generated_at   timestamptz;  -- last attempt (also set when validation failed and the description stayed empty)
 ALTER TABLE events ADD COLUMN IF NOT EXISTS description_prompt_version text;
+ALTER TABLE events ADD COLUMN IF NOT EXISTS price_reduced              numeric(8,2); -- reduced ticket ("ridotto"); price_from = price_to then holds the full price
 
 ALTER TABLE events DROP CONSTRAINT IF EXISTS events_description_by_check;
 ALTER TABLE events ADD CONSTRAINT events_description_by_check CHECK (description_by IS NULL OR description_by IN ('llm', 'manual', 'user'));

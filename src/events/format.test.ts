@@ -24,7 +24,8 @@ test("price labels: free / known / from / unknown", () => {
   assert.equal(priceLabel({ priceType: "free", priceFrom: null, priceTo: null }), "бесплатно");
   assert.equal(priceLabel({ priceType: "paid", priceFrom: 12, priceTo: 12 }), "€12");
   assert.equal(priceLabel({ priceType: "paid", priceFrom: 10, priceTo: null }), "от €10");
-  assert.equal(priceLabel({ priceType: "paid", priceFrom: 8, priceTo: 12.5 }), "от €8");
+  assert.equal(priceLabel({ priceType: "paid", priceFrom: 8, priceTo: 12.5 }), "€8–12,50"); // a plain range is not collapsed into "от"
+  assert.equal(priceLabel({ priceType: "paid", priceFrom: 8, priceTo: 8, priceReduced: 5 }), "€8, ред. €5");
   assert.equal(priceLabel({ priceType: "paid", priceFrom: 12.5, priceTo: 12.5 }), "€12,50");
   assert.equal(priceLabel({ priceType: "unknown", priceFrom: null, priceTo: null }), "🎟 по ссылке");
   assert.equal(priceLabel({ priceType: "paid", priceFrom: null, priceTo: null }), "🎟 по ссылке");
@@ -71,7 +72,7 @@ test("exhibition block: place, title · до date year · price, description, li
   const x = e({ title: "AMOR LOCI", category: "exhibition", placeName: "Palazzo Pigorini", allDay: true, startAt: romeLocal(2026, 12, 1, 0), endAt: romeLocal(2027, 1, 31, 23, 59), priceType: "paid", priceFrom: 5, priceTo: 8, url: "https://example.org/amor?a=1&b=2", description: "Выставка о городе & его <жителях>." });
   assert.deepEqual(exhibitionBlock(x), [
     "📍 Palazzo Pigorini",
-    "<b>AMOR LOCI</b> · до 31 января 2027 · от €5",
+    "<b>AMOR LOCI</b> · до 31 января 2027 · €5–8",
     "Выставка о городе &amp; его &lt;жителях&gt;.",
     '🔗 <a href="https://example.org/amor?a=1&amp;b=2">Подробнее</a>',
   ]);
