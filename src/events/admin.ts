@@ -10,6 +10,7 @@ import { normalizeItem } from "./normalize.ts";
 import { MANUAL_SOURCE_NAME } from "./sources.ts";
 import { handlePublic } from "./flow.ts";
 import { DESCRIBE_COMMANDS, describeAdminReply } from "./describeAdmin.ts";
+import { guardedCallback, guardedMessage } from "./guard.ts";
 import { handleAdminText, handleModerationCallback, handleSuggestCallback, handleSuggestCommand, handleSuggestText, handleUserAdminCommand, USER_ADMIN_COMMANDS } from "./suggest.ts";
 import type { ChatType } from "./query.ts";
 import { parseCity } from "./query.ts";
@@ -131,7 +132,13 @@ async function advance(c: Ctx, chat: number, text: string, dlg: Dialog) {
 // Admin-only commands handled below (private chat with ADMIN_TELEGRAM_ID). src/bot/commands.ts checks its admin list against this.
 export const ADMIN_COMMANDS_HANDLED = ["/sources", "/venues", "/venue", "/preview", "/addevent", "/cancel", ...DESCRIBE_COMMANDS, ...USER_ADMIN_COMMANDS] as const;
 
+// Entry point of the webhook: every handler runs inside the guard (answer the callback, log, "Что-то пошло не так" + [Назад]).
 export async function handleUpdate(u: Update, c: Ctx): Promise<void> {
+  if (u.callback_query) return guardedCallback(u.callback_query, c, (c2) => dispatchUpdate(u, { ...c, f: c2.f }));
+  if (u.message) return guardedMessage(u.message, c, () => dispatchUpdate(u, c));
+}
+
+async function dispatchUpdate(u: Update, c: Ctx): Promise<void> {
   const cb = u.callback_query;
   if (cb) {
     if (cb.data?.startsWith("f:") || cb.data?.startsWith("q:")) return handlePublic(u as Parameters<typeof handlePublic>[0], c); // /events flow buttons (q: = old buttons: "menu is stale")
