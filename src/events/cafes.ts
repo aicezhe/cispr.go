@@ -1,5 +1,7 @@
 // Cafés, bars and restaurants as venues (type 'cafe'): data/cafes_<city>.json -> venues.
 // Only: name, address, website, kind_detail, format, source_note. No ratings, prices, hours, queues or tips; price_tier stays null.
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Queryable } from "./db.ts";
 import { nameKey, sameVenue } from "./clubs.ts";
 import { KIND_LABELS } from "../places/groups.ts";
@@ -72,5 +74,22 @@ export async function seedCafes(q: Queryable, f: CafeFile) {
     if (r.action === "skipped") out.skipped.push({ file: v.name, existing: r.matched!, reason: r.reason! });
     else out[r.action]++;
   }
+  return out;
+}
+
+/** Every data/cafes_<city>.json in a directory (sorted by city); each file is validated before anything is written. */
+export function loadCafeFiles(dir: string): CafeFile[] {
+  return readdirSync(dir).filter((f) => /^cafes_[a-z]+\.json$/.test(f)).sort().map((f) => {
+    const file = JSON.parse(readFileSync(join(dir, f), "utf8")) as CafeFile;
+    if (f !== `cafes_${file.city}.json`) throw new Error(`${f}: the file name must match its city (${file.city})`);
+    return file;
+  });
+}
+export async function seedAllCafes(q: Queryable, dir: string) {
+  const files = loadCafeFiles(dir);
+  const bad = files.flatMap(validateCafeFile);
+  if (bad.length) throw new Error("cafe data invalid:\n" + bad.join("\n")); // nothing is written when any file is wrong
+  const out: Record<string, Awaited<ReturnType<typeof seedCafes>>> = {};
+  for (const f of files) out[f.city] = await seedCafes(q, f);
   return out;
 }
