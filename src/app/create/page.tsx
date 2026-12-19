@@ -11,6 +11,7 @@ import { markReplace } from "@/lib/nav";
 import { useBackHandler } from "@/lib/useBack";
 import { Icon } from "@/components/Icon";
 import { DatePickerSheet } from "@/components/DatePickerSheet";
+import { TimePickerSheet } from "@/components/TimePickerSheet";
 import { Button, Header, Option, WizardProgress } from "@/components/ui";
 
 const TITLES = ["Чем займёмся", "Детали встречи", "Всё верно?"];
@@ -50,8 +51,8 @@ export default function Create() {
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [min, setMin] = useState(2);
-  const [max, setMax] = useState(4);
+  const [people, setPeople] = useState(4); // total, including the organizer
+  const [timeOpen, setTimeOpen] = useState(false);
   const [openedAt] = useState(() => Date.now()); // "future" is judged against when the form was opened; the server checks again
   const [inviteAfter, setInviteAfter] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -71,18 +72,11 @@ export default function Create() {
   // On step 2 and 3 the header arrow and Telegram's BackButton step back inside the wizard; on step 1 they leave it.
   // The calendar sheet is closed first; only then does "back" step back.
   const closeCalendar = useCallback(() => setCalendarOpen(false), []);
-  useBackHandler(calendarOpen ? closeCalendar : step > 0 && !busy ? goBackStep : null);
+  const closeTime = useCallback(() => setTimeOpen(false), []);
+  useBackHandler(calendarOpen ? closeCalendar : timeOpen ? closeTime : step > 0 && !busy ? goBackStep : null);
 
   const pickType = (id: ActivityId) => {
     if (id !== activity) setActivity(id);
-  };
-  const changeMin = (n: number) => {
-    setMin(n);
-    if (max < n) setMax(n);
-  };
-  const changeMax = (n: number) => {
-    setMax(n);
-    if (min > n) setMin(n);
   };
 
   const next = () => {
@@ -105,8 +99,8 @@ export default function Create() {
           scheduledAt: iso,
           title: title.trim() || null,
           description: description.trim() || null,
-          minPeople: min,
-          maxPeople: max,
+          minPeople: 2, // the number the organizer names is the limit; a meetup can go ahead with two
+          maxPeople: people,
         },
       });
       haptic("success");
@@ -172,21 +166,18 @@ export default function Create() {
                 </span>
                 {day ? <Icon name="check" size={16} /> : <Icon name="calendar" size={18} className="text-gold" />}
               </button>
-              <input
-                type="time"
-                aria-label="Время начала"
-                value={time}
-                onChange={(e) => setTime(e.target.value)}
-                className={`${inputCls} mt-2 h-12`}
-              />
+              <button
+                onClick={() => setTimeOpen(true)}
+                className={`press mt-2 flex w-full items-center justify-between rounded-2xl border px-4 py-3 text-left ${time ? "border-navy bg-cream" : "border-line bg-cream/60"}`}
+              >
+                <span className="block font-serif text-lg">{time || "Выбрать время"}</span>
+                {time ? <Icon name="check" size={16} /> : <Icon name="clock" size={18} className="text-gold" />}
+              </button>
               {day && time && !inFuture && <p className="mt-2 text-xs text-gold">Выберите время в будущем.</p>}
             </div>
 
-            <Field label="Минимум человек, включая вас">
-              <Stepper value={min} onChange={changeMin} min={2} max={30} />
-            </Field>
-            <Field label="Максимум человек, включая вас">
-              <Stepper value={max} onChange={changeMax} min={Math.max(2, min)} max={30} />
+            <Field label="Сколько человек, включая вас">
+              <Stepper value={people} onChange={setPeople} min={2} max={30} />
             </Field>
 
             <Field label="Название (необязательно)">
@@ -212,7 +203,7 @@ export default function Create() {
               <ReviewRow icon={activity} label="Тип" value={activityLabel(activity)} />
               <ReviewRow icon="pin" label="Место встречи" value={placeName} />
               <ReviewRow icon="clock" label="Когда" value={iso ? formatWhen(iso) : ""} />
-              <ReviewRow icon="users" label="Группа" value={min === max ? peopleLabel(max) : `от ${min} до ${max} человек`} />
+              <ReviewRow icon="users" label="Группа" value={peopleLabel(people)} />
               {title.trim() && <ReviewRow icon="calendar" label="Название" value={title.trim()} />}
             </div>
             {description.trim() && <p className="whitespace-pre-line text-sm leading-relaxed text-muted">{description.trim()}</p>}
@@ -245,6 +236,16 @@ export default function Create() {
         onConfirm={(k) => {
           setDay(k);
           setCalendarOpen(false);
+        }}
+      />
+
+      <TimePickerSheet
+        open={timeOpen}
+        value={time}
+        onClose={closeTime}
+        onConfirm={(t) => {
+          setTime(t);
+          setTimeOpen(false);
         }}
       />
 
