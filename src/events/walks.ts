@@ -4,13 +4,10 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Queryable } from "./db.ts";
 import { nameKey } from "./clubs.ts";
-import { CITY_NOMINATIVE } from "./format.ts";
 import type { City } from "./types.ts";
 
 /** Russian names of the walk kinds, shown on cards. */
 export const WALK_KIND_LABEL: Record<string, string> = { park: "парк", route: "маршрут", viewpoint: "смотровая точка", canal: "каналы и набережные", square: "площадь", church: "церковь" };
-/** A plain maps search for "<name>, <city>" (https; no coordinates are stored and nothing is fetched). */
-export const walkMapUrl = (name: string, city: City) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${name}, ${CITY_NOMINATIVE[city]}`)}`;
 export const WALK_KINDS = ["park", "route", "viewpoint", "canal", "square", "church"] as const;
 /** free: true for walks; null (unknown) for churches. Nothing about prices or hours is stored. */
 export const freeFor = (kind: string): boolean | null => (kind === "church" ? null : true);

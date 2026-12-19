@@ -26,7 +26,7 @@ export type TypeSchema = {
   kindField?: string;                       // the enum that says what the place is
   exhibitionKinds?: string[];               // kind values that are exhibitions (an event card), everything else is a venue
   venueTypeByKind?: Record<string, "museum" | "theatre">; // venues.type for a place of this kind (default: permanent_place)
-  venueType?: string;                       // venues.type for every place of this type (cafe -> 'cafe', cinema -> 'cinema')
+  venueType?: string;                       // venues.type for every place of this type (cafe -> 'cafe', cinema -> 'cinema', walk -> 'walk', board_games -> 'boardgames')
 };
 
 /** The field with its options worked out from the answers so far (an enum whose options depend on another answer). */
@@ -102,6 +102,7 @@ export const SCHEMAS: Record<SuggestType, TypeSchema> = {
   board_games: {
     type: "board_games",
     kindField: "kind",
+    venueType: "boardgames",
     fields: [
       { id: "kind", label: "Что это", ask: "Что это?", kind: "enum", required: true, options: opts(["bar", "бар"], ["club", "клуб"], ["shop", "магазин"]) },
       PRICE("Цена или плата за вход? Например «бесплатно» или «5 €»."),

@@ -189,7 +189,7 @@ export async function handleFlowCallback(cb: Cb, c: Ctx): Promise<void> {
   const st = await getState<FlowState>(c.db, KEY(chat, mid));
   if (!st || now.getTime() - st.at > TTL_MS) return void (await ack(STALE));
 
-  const [, kind, val, arg] = data.split(":");
+  const [, kind, val] = data.split(":");
   if (data === "f:p") {
     // «Показать ещё»: the next cards come as a new message; the old one loses its button
     if (!st.city || !st.day) return void (await ack(STALE));

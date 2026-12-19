@@ -26,6 +26,11 @@ export async function materialize(q: Queryable, eventId: string): Promise<string
     const kind = ({ park: "park", embankment: "canal", center: "square", outskirts: "route" } as Record<string, string>)[String(d.kind)] ?? null;
     await q.query("UPDATE venues SET kind_detail = $3, start_point = $4, free = true WHERE city = $1 AND name = $2 AND type = 'walk' AND suggested_by IS NOT NULL", [e.city, e.title, kind, (d.start as string | undefined) ?? null]);
   }
+  if (venueType === "boardgames") {
+    // the suggestion's kinds -> the venue kinds of the board-game list
+    const kind = ({ bar: "ludopub", club: "association", shop: "shop" } as Record<string, string>)[String(d.kind)] ?? null;
+    await q.query("UPDATE venues SET kind_detail = $3 WHERE city = $1 AND name = $2 AND type = 'boardgames' AND suggested_by IS NOT NULL", [e.city, e.title, kind]);
+  }
   const v = (await q.query("SELECT id FROM venues WHERE city = $1 AND name = $2", [e.city, e.title])).rows[0];
   if (v) await q.query("UPDATE events SET venue_id = $2 WHERE id = $1", [eventId, v.id]);
   return v?.id ?? null;

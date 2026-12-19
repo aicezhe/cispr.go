@@ -1,0 +1,9 @@
+{
+ "city": "bologna",
+ "venues": [
+  { "name": "Gambit Ludo Pub & Store", "address": "Via San Vitale 60/b", "website": null, "kind_detail": "ludopub", "outside_city": false },
+  { "name": "Just Play Bologna", "address": "Via Bentini 20, Casa del Popolo Bruno Tosarelli", "website": null, "kind_detail": "association", "outside_city": false },
+  { "name": "Pixel Pulse Hub", "address": null, "website": null, "kind_detail": "ludopub", "outside_city": false },
+  { "name": "Kinotto Bar", "address": null, "website": null, "kind_detail": "ludopub", "outside_city": false }
+ ]
+}

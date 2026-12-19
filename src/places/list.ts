@@ -8,20 +8,23 @@
 // Adding a type = one entry in PLACE_TYPES (+ its groups in groups.ts); no grouping or paging code per type.
 import type { Queryable } from "../events/db.ts";
 import { CINEMA_KIND_LABEL } from "../events/cinemas.ts";
-import { WALK_KIND_LABEL, walkMapUrl } from "../events/walks.ts";
+import { BG_KIND_LABEL, BG_NOT_PLAY } from "../events/boardgames.ts";
+import { WALK_KIND_LABEL } from "../events/walks.ts";
 import { CITY_NOMINATIVE, esc } from "../events/format.ts";
 import type { Button } from "../events/tg.ts";
 import type { ActivityId } from "../events/typeMap.ts";
 import type { City, Env } from "../events/types.ts";
 import { KIND_LABELS, OTHER_GROUP, PAGE_SIZE, countGroups, groupOf, groupsFor, needsGroups, type Group } from "./groups.ts";
 
-export type Place = { id: string; name: string; address: string | null; website: string | null; kind_detail: string | null; suggested_by: string | null; format?: string[]; start_point?: string | null; free?: boolean | null };
+export type Place = { id: string; name: string; address: string | null; website: string | null; kind_detail: string | null; suggested_by: string | null; format?: string[]; start_point?: string | null; free?: boolean | null; outside_city?: boolean };
 export const FORMAT_RU: Record<string, string> = { coffee: "кофе", breakfast: "завтраки", lunch: "обед", dinner: "ужин", aperitivo: "аперитив", dessert: "десерты" };
 
 const link = (url: string, text: string) => `🔗 <a href="${esc(url).replace(/"/g, "&quot;")}">${text}</a>`;
 /** A search link built from the venue's own data; nothing is fetched. */
 export const mapUrl = (c: { name: string; address?: string | null }, city: City) =>
   `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([c.name, c.address, CITY_NOMINATIVE[city]].filter(Boolean).join(", "))}`;
+/** A plain maps search for "<name>, <city>" (nothing is fetched, no coordinates are stored). */
+export const nameMapUrl = (name: string, city: City) => mapUrl({ name }, city);
 const mapLine = (c: { name: string; address?: string | null }, city: City) => `🗺 <a href="${esc(mapUrl(c, city)).replace(/"/g, "&quot;")}">Карта</a>`;
 const siteLine = (w: string | null) => (w && /^https:\/\//.test(w) ? link(w, "Сайт") : "");
 const lines = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join("\n");
@@ -32,6 +35,7 @@ type PlaceType = {
   button: string;        // the extra button on the usual answer
   kinds: Record<string, string>; // kind_detail -> Russian name
   title: string;         // «<emoji> <title> · <city>» above the cards
+  adminTitle?: string;   // the title in /venues <type> <city> (default: title)
   back: string;          // the way back to the usual answer
   extra?: string[];      // venues columns besides the common ones
   order?: string;        // ORDER BY
@@ -60,14 +64,26 @@ export const PLACE_TYPES: Partial<Record<ActivityId, PlaceType>> = {
 };
 
 PLACE_TYPES.walk = {
-  venueType: "walk", emoji: "🌳", kinds: WALK_KIND_LABEL, button: "🌳 Места для прогулок", title: "Места для прогулок", back: "‹ К афише", extra: ["start_point", "free"],
+  venueType: "walk", emoji: "🌳", adminTitle: "Прогулки", kinds: WALK_KIND_LABEL, button: "🌳 Места для прогулок", title: "Места для прогулок", back: "‹ К афише", extra: ["start_point", "free"],
   headNote: (ps) => [`Без стартовой точки: ${ps.filter((p) => !p.start_point).length}`],
   // a church's start point is its address and nothing is said about the price; «бесплатно» only when free is true
   card: (p, city, env) => {
     const g = groupOf("walk", p.kind_detail, env);
     const kind = p.kind_detail ? WALK_KIND_LABEL[p.kind_detail] ?? null : null;
     return lines(`${g.key === OTHER_GROUP.key ? "🌳" : g.emoji} <b>${esc(p.name)}</b>`, kind && esc(kind), p.start_point && `${p.kind_detail === "church" ? "📍" : "Старт:"} ${esc(p.start_point)}`, p.free === true && "бесплатно",
-      `🗺 <a href="${esc(walkMapUrl(p.name, city)).replace(/"/g, "&quot;")}">Карта</a>`, p.suggested_by && "👥 от участников");
+      `🗺 <a href="${esc(nameMapUrl(p.name, city)).replace(/"/g, "&quot;")}">Карта</a>`, p.suggested_by && "👥 от участников");
+  },
+};
+
+PLACE_TYPES.board_games = {
+  venueType: "boardgames", emoji: "🎲", adminTitle: "Настолки", kinds: BG_KIND_LABEL, button: "🎲 Где играть", title: "Где играть", back: "‹ К встречам", extra: ["outside_city"],
+  order: "outside_city, COALESCE(kind_detail IN ('library', 'shop'), false), lower(name)", // a city's own play places first, libraries and shops last
+  // a library or a shop is not a place to play: it says so
+  card: (p, city) => {
+    const kind = p.kind_detail ? BG_KIND_LABEL[p.kind_detail] ?? null : null;
+    const notPlay = !!p.kind_detail && BG_NOT_PLAY.includes(p.kind_detail);
+    const tags = [kind, notPlay ? "не место для игры" : "", p.outside_city ? "за городом" : ""].filter(Boolean).join(" · ");
+    return lines(`🎲 <b>${esc(p.name)}</b>`, tags && esc(tags), p.address && `📍 ${esc(p.address)}`, siteLine(p.website), `🗺 <a href="${esc(nameMapUrl(p.name, city)).replace(/"/g, "&quot;")}">Карта</a>`, p.suggested_by && "👥 от участников");
   },
 };
 

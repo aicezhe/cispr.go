@@ -141,7 +141,7 @@ for (const c of CASES) {
 // ---------------------------------------------------------------- moderation -> venue / exhibition
 test("approval creates a venue per type (museum / theatre / permanent_place), marked as user's; rejection removes it", { skip }, async () => {
   await reset();
-  const want: Record<string, string> = { cafe: "cafe", walk: "walk", cinema: "cinema", board_games: "permanent_place", sport: "permanent_place" };
+  const want: Record<string, string> = { cafe: "cafe", walk: "walk", cinema: "cinema", board_games: "boardgames", sport: "permanent_place" };
   let n = 0;
   for (const c of CASES.filter((x) => x.type !== "theater")) {
     const { tg } = await drive(200 + n, c.type, { ...c.answers, name: `Posto ${c.type}` });

@@ -4,14 +4,14 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, before, test } from "node:test";
 import { handleUpdate } from "./admin.ts";
-import { loadWalkFiles, parseAddWalk, seedAllWalks, seedWalks, validateWalkFile, walkMapUrl, type WalkData, type WalkFile } from "./walks.ts";
+import { loadWalkFiles, parseAddWalk, seedAllWalks, seedWalks, validateWalkFile, type WalkData, type WalkFile } from "./walks.ts";
 import type { Db } from "./db.ts";
 import type { City } from "./types.ts";
 import { makeDb, TEST_URL } from "./testdb.ts";
 import { romeLocal } from "./time.ts";
 import { approveEvent } from "./userEvents.ts";
 import { GROUPS, countGroups, groupOf } from "../places/groups.ts";
-import { placeCardHtml, placesView } from "../places/list.ts";
+import { nameMapUrl as walkMapUrl, placeCardHtml, placesView } from "../places/list.ts";
 const walkCardHtml = (w: { id: string; name: string; kind_detail: string | null; start_point: string | null; free: boolean | null; suggested_by?: string | null }, city: City) => placeCardHtml({ address: null, website: null, suggested_by: null, ...w }, "walk", {}, city);
 const walksView = (db: Db, city: City, state: string, page: number) => placesView(db, city, "walk", state === "walk" ? "pl" : state, page);
 
@@ -215,7 +215,7 @@ test("admin: /venues walks <city> shows counts per group and cards; /addvenue �
   const b = bot(777);
   await b.say("/venues walks milano");
   const t = b.calls.filter((c) => c.method === "sendMessage").map((c) => c.body.text).join("\n");
-  assert.match(t, /Места для прогулок · milano: 21/);
+  assert.match(t, /Прогулки · milano: 21/);
   assert.match(t, /🌳 Парки и сады: 8/);
   assert.match(t, /⛪ Церкви: 11/);
   assert.match(t, /Без стартовой точки: 10/);
