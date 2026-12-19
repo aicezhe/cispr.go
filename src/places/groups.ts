@@ -12,8 +12,7 @@ export const GROUPS: Partial<Record<ActivityId, Group[]>> = {
   cafe: [
     { key: "coffee", emoji: "☕", label: "Кофе и завтраки", kindDetails: ["coffee_roaster", "coffee", "bakery", "brunch"] },
     { key: "bars", emoji: "🍷", label: "Аперитив и бары", kindDetails: ["wine_bar", "cocktail_bar", "pub", "aperitivo"] },
-    { key: "food", emoji: "🍝", label: "Рестораны и траттории", kindDetails: ["trattoria", "restaurant"] },
-    { key: "pizza", emoji: "🍕", label: "Пицца", kindDetails: ["pizzeria"] },
+    { key: "food", emoji: "🍝", label: "Рестораны и траттории", kindDetails: ["trattoria", "restaurant", "pizzeria"] },
   ],
   // ready, but off: the club flow does not use groups until GROUPS_CLUBS=true
   club: [

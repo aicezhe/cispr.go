@@ -14,7 +14,7 @@ import { handleSuggestCommand } from "./suggest.ts";
 import { answerCallback, editMessage, sendMessage, type Button } from "./tg.ts";
 import { romeDate } from "./time.ts";
 import { SUBMIT_TYPES, isActivityId } from "./typeMap.ts";
-import { isGroupKey, placesView, type PlacesView } from "../places/list.ts";
+import { MEETUPS_KEY, isGroupKey, placesView, type PlacesView } from "../places/list.ts";
 import { editPlain, sendPlain, tg } from "./tg.ts";
 import { scrub } from "./guard.ts";
 import { CITIES, type City, type Env } from "./types.ts";
@@ -103,7 +103,7 @@ export function screenFor(st: FlowState, pref: City | null, today: string): { vi
 // Types whose answer is a list of places (venues) instead of events: cafés. A city without such places falls back to the events/meetups answer.
 const PLACE_TYPES = ["cafe"];
 async function placesFor(c: Ctx, st: FlowState): Promise<PlacesView | null> {
-  if (!st.city || !st.type || !PLACE_TYPES.includes(st.type)) return null;
+  if (!st.city || !st.type || !PLACE_TYPES.includes(st.type) || st.group === MEETUPS_KEY) return null; // «Готовые встречи»: the old answer
   return placesView(c.db, st.city, st.type as "cafe", st.group ?? null, st.page ?? 0, c.env);
 }
 
@@ -123,7 +123,7 @@ async function show(c: Ctx, chat: number, mid: number | null, st: FlowState, use
   } else if (s.view === "result") {
     const a = await answerDay(c.db, st.city!, st.day!, c.env, today, st.type, st.page ?? 0);
     messages = a.messages;
-    buttons = a.buttons;
+    buttons = st.group === MEETUPS_KEY ? [[{ text: "‹ К местам", callback_data: "f:g:b" }], ...a.buttons] : a.buttons;
   } else {
     messages = [s.text];
     buttons = s.buttons;

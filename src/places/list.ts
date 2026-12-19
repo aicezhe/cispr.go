@@ -27,7 +27,11 @@ export function placeCardHtml(p: Place, type: ActivityId, env: Env = {}): string
 }
 
 export type PlacesView = { messages: string[]; buttons: Button[][]; step: "groups" | "list"; more: boolean };
-const nav = (hasGroups: boolean): Button[][] => [
+const MEETUPS_BUTTON: Button[] = [{ text: "🤝 Готовые встречи", callback_data: `f:g:${"meet"}` }];
+// «Готовые встречи» are the app's meetups: they exist for Parma only
+const meetups = (city: City): Button[][] => (city === "parma" ? [MEETUPS_BUTTON] : []);
+const nav = (hasGroups: boolean, city: City): Button[][] => [
+  ...meetups(city),
   ...(hasGroups ? [[{ text: "‹ К разделам", callback_data: "f:g:b" }]] : []),
   [{ text: "Другой тип", callback_data: "f:b:t" }, { text: "Другой город", callback_data: "f:b:c" }],
 ];
@@ -41,7 +45,7 @@ export async function placesView(q: Queryable, city: City, type: ActivityId, gro
   const grouped = groupsFor(type, env).length > 0 && places.length > GROUP_THRESHOLD;
   if (grouped && !group) {
     const rows: Button[][] = counts.map(({ group: g, count }) => [{ text: `${g.emoji} ${g.label} · ${count}`, callback_data: `f:g:${g.key}` }]);
-    rows.push([{ text: `Все · ${places.length}`, callback_data: "f:g:all" }]);
+    rows.push([{ text: `Все · ${places.length}`, callback_data: "f:g:all" }], ...meetups(city));
     rows.push([{ text: "Другой тип", callback_data: "f:b:t" }, { text: "Другой город", callback_data: "f:b:c" }]);
     return { messages: [`${title}\nМест: ${places.length}. Что ищем?`], buttons: rows, step: "groups", more: false };
   }
@@ -52,6 +56,7 @@ export async function placesView(q: Queryable, city: City, type: ActivityId, gro
   const head = `${title}${chosen ? ` · ${chosen.emoji} ${esc(chosen.label)}` : ""}${pages > 1 ? ` (${p + 1}/${pages})` : ""}`;
   const cards = shown.slice(p * PAGE_SIZE, (p + 1) * PAGE_SIZE).map((x) => placeCardHtml(x, type, env));
   const more = p < pages - 1;
-  return { messages: [[head, ...cards.flatMap((c) => ["", c])].join("\n")], buttons: [...(more ? [[{ text: "Показать ещё", callback_data: "f:p" }]] : []), ...nav(grouped)], step: "list", more };
+  return { messages: [[head, ...cards.flatMap((c) => ["", c])].join("\n")], buttons: [...(more ? [[{ text: "Показать ещё", callback_data: "f:p" }]] : []), ...nav(grouped, city)], step: "list", more };
 }
-export const isGroupKey = (type: ActivityId, key: string, env: Env = {}) => key === "all" || key === "b" || key === OTHER_GROUP.key || groupsFor(type, env).some((g: Group) => g.key === key);
+export const MEETUPS_KEY = "meet"; // not a group: the «Готовые встречи» answer of the type (the flow shows the old meetups cards)
+export const isGroupKey = (type: ActivityId, key: string, env: Env = {}) => key === "all" || key === MEETUPS_KEY || key === "b" || key === OTHER_GROUP.key || groupsFor(type, env).some((g: Group) => g.key === key);
