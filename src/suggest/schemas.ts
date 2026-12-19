@@ -24,6 +24,7 @@ export type TypeSchema = {
   kindField?: string;                       // the enum that says what the place is
   exhibitionKinds?: string[];               // kind values that are exhibitions (an event card), everything else is a venue
   venueTypeByKind?: Record<string, "museum" | "theatre">; // venues.type for a place of this kind (default: permanent_place)
+  venueType?: string;                       // venues.type for every place of this type (cinema -> 'cinema')
 };
 
 const opts = (...pairs: [string, string][]): Opt[] => pairs.map(([v, l]) => ({ v, l }));
@@ -75,9 +76,12 @@ export const SCHEMAS: Record<SuggestType, TypeSchema> = {
   cinema: {
     type: "cinema",
     kindField: "kind",
+    venueType: "cinema",
     fields: [
       { id: "kind", label: "Что это", ask: "Что это?", kind: "enum", required: true, options: opts(["cinema", "кинотеатр"], ["open_air", "open air"]) },
       { id: "format", label: "Формат", ask: "Формат показов?", kind: "enum", required: true, options: opts(["regular", "обычное"], ["original", "оригинальный язык"], ["arthouse", "arthouse"], ["open_air", "open air"]) },
+      // optional: a cinema of the bot's list (the name is checked against the city's cinemas when the suggestion is sent)
+      { id: "cinema", label: "Кинотеатр", ask: "Показ в кинотеатре из списка бота? Напишите его название (необязательно).", kind: "text", required: false, min: 2, max: 80 },
       PRICE("Цена билета? Например «8 €» или «бесплатно»."),
       LINK,
     ],

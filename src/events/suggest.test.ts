@@ -66,7 +66,7 @@ const CASES: { type: SuggestType; answers: Answers; order: string[]; required: s
   { type: "cafe", answers: { ...COMMON, tier: "2", format: ["coffee", "breakfast"], link: "https://example.com/cafe?utm_source=x&id=3", note: "Тихо и уютно" }, order: ["name", "address", "tier", "format", "link", "note"], required: ["name", "address", "tier", "format"] },
   { type: "theater", answers: { ...COMMON, kind: "museum", price: "12 €, льготный 8 €", link: "https://example.com/museo" }, order: ["name", "address", "kind", "price", "link", "note"], required: ["name", "address", "kind"] },
   { type: "walk", answers: { ...COMMON, kind: "park", start: "Ingresso principale", duration: "60", link: "skip" }, order: ["name", "address", "kind", "start", "duration", "link", "note"], required: ["name", "address", "kind", "start", "duration"] },
-  { type: "cinema", answers: { ...COMMON, kind: "cinema", format: "original", price: "8 €", link: "https://example.com/cinema" }, order: ["name", "address", "kind", "format", "price", "link", "note"], required: ["name", "address", "kind", "format"] },
+  { type: "cinema", answers: { ...COMMON, kind: "cinema", format: "original", price: "8 €", link: "https://example.com/cinema" }, order: ["name", "address", "kind", "format", "cinema", "price", "link", "note"], required: ["name", "address", "kind", "format"] },
   { type: "board_games", answers: { ...COMMON, kind: "club", price: "5 €", library: true, link: "https://example.com/games" }, order: ["name", "address", "kind", "price", "library", "link", "note"], required: ["name", "address", "kind", "library"] },
   { type: "sport", answers: { ...COMMON, sport: "climbing", setting: "indoor", booking: true, price: "10 €", link: "https://example.com/sport" }, order: ["name", "address", "sport", "setting", "booking", "price", "link", "note"], required: ["name", "address", "sport", "setting", "booking"] },
 ];
@@ -141,7 +141,7 @@ for (const c of CASES) {
 // ---------------------------------------------------------------- moderation -> venue / exhibition
 test("approval creates a venue per type (museum / theatre / permanent_place), marked as user's; rejection removes it", { skip }, async () => {
   await reset();
-  const want: Record<string, string> = { cafe: "permanent_place", walk: "permanent_place", cinema: "permanent_place", board_games: "permanent_place", sport: "permanent_place" };
+  const want: Record<string, string> = { cafe: "permanent_place", walk: "permanent_place", cinema: "cinema", board_games: "permanent_place", sport: "permanent_place" };
   let n = 0;
   for (const c of CASES.filter((x) => x.type !== "theater")) {
     const { tg } = await drive(200 + n, c.type, { ...c.answers, name: `Posto ${c.type}` });

@@ -15,7 +15,7 @@ export async function materialize(q: Queryable, eventId: string): Promise<string
   const d = e.suggest_data as Record<string, unknown>;
   if (isExhibitionKind({ ...d, type: e.suggest_kind })) return null;
   const s = SCHEMAS[e.suggest_kind as SuggestType];
-  const venueType = (s.kindField && s.venueTypeByKind?.[String(d[s.kindField])]) || "permanent_place";
+  const venueType = (s.kindField && s.venueTypeByKind?.[String(d[s.kindField])]) || s.venueType || "permanent_place";
   await q.query(
     `INSERT INTO venues (city, name, type, address, website, suggested_by) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (city, name) DO NOTHING`,
     [e.city, e.title, venueType, e.address, e.url, e.submitted_by_telegram_id],

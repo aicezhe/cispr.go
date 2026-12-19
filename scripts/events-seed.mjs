@@ -4,6 +4,7 @@ import { seedSources } from "../src/events/seed.ts";
 import { seedVenues } from "../src/events/venues.ts";
 import { seedClubs } from "../src/events/clubs.ts";
 import { existsSync } from "node:fs";
+import { seedAllCinemas } from "../src/events/cinemas.ts";
 import { formatBackfill, seedDescribeStep } from "../src/events/backfill.ts";
 import { formatPrices, seedPriceStep } from "../src/events/priceBackfill.ts";
 
@@ -33,6 +34,11 @@ try {
     console.log(`clubs ${city}:`, { total: c.total, created: c.created, updated: c.updated, unchanged: c.unchanged }, c.merged.length ? { merged: c.merged } : "", c.conflicts.length ? { conflicts: c.conflicts } : "");
   }
   const tot = await db.query("SELECT city, count(*)::int AS clubs FROM venues WHERE type = 'club' GROUP BY city ORDER BY city");
+  for (const [city, c] of Object.entries(await seedAllCinemas(db, new URL("../data/", import.meta.url).pathname))) {
+    console.log(`cinemas ${city}:`, { total: c.total, created: c.created, updated: c.updated, unchanged: c.unchanged }, c.skipped.length ? { skipped: c.skipped } : "");
+  }
+  const cin = await db.query("SELECT city, count(*)::int AS n FROM venues WHERE type = 'cinema' GROUP BY city ORDER BY city");
+  console.log("cinemas per city:", Object.fromEntries(cin.rows.map((r) => [r.city, r.n])));
   console.log("clubs per city:", Object.fromEntries(tot.rows.map((r) => [r.city, r.clubs])));
 } finally {
   await db.end();

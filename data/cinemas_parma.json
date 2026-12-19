@@ -1,0 +1,9 @@
+{
+ "city": "parma",
+ "venues": [
+  { "name": "Astra d'essai", "address": "Piazzale Volta", "website": null, "kind_detail": "arthouse" },
+  { "name": "D'Azeglio d'essai", "address": "Via Massimo D'Azeglio 33", "website": null, "kind_detail": "arthouse" },
+  { "name": "The Space Parma Campus", "address": "Largo Sergio Leone 7/A", "website": null, "kind_detail": "multiplex" },
+  { "name": "The Space Parma Centro", "address": "Largo Fausto Bocchi 29/A", "website": null, "kind_detail": "multiplex" }
+ ]
+}

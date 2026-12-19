@@ -85,7 +85,12 @@ async function finishCancel(c: Ctx, userId: number, d: StoredDraft) {
 async function finishSubmit(c: Ctx, userId: number, d: StoredDraft) {
   await deleteDraft(c.db, userId); // a second click finds no form: no double submit
   const r = await submitPlace(c.db, userId, d.data, uctx(c));
-  if (!r.ok && r.code === "invalid") { await saveDraft(c.db, userId, d, nowOf(c)); return render(c, userId, d, r.error); }
+  if (!r.ok && r.code === "invalid") {
+    // back to the field that was refused (its answer is dropped); after the new answer the flow returns to the preview
+    if (r.field) { delete d.data[r.field]; d.trail.push(d.step); d.step = r.field; d.editing = true; }
+    await saveDraft(c.db, userId, d, nowOf(c));
+    return render(c, userId, d, r.error);
+  }
   const text = closeText(r);
   if (d.mid) await editMessage(d.chat, d.mid, text, c.env, c.f);
   else await sendMessage(d.chat, text, undefined, c.env, c.f);

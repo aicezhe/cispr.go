@@ -1,0 +1,19 @@
+{
+ "city": "milano",
+ "venues": [
+  { "name": "Anteo Palazzo del Cinema", "address": "Via Milazzo 9", "website": null, "kind_detail": null },
+  { "name": "Anteo CityLife", "address": "Piazza Tre Torri 1/L", "website": null, "kind_detail": null },
+  { "name": "Ariosto Spaziocinema", "address": "Via Lodovico Ariosto 16", "website": null, "kind_detail": null },
+  { "name": "Beltrade", "address": "Via Nino Oxilia 10", "website": null, "kind_detail": "arthouse" },
+  { "name": "Centrale Multisala", "address": "Via Torino 30/32", "website": null, "kind_detail": null },
+  { "name": "Mexico", "address": "Via Savona 57", "website": null, "kind_detail": "arthouse" },
+  { "name": "Orfeo Multisala", "address": "Viale Coni Zugna 50", "website": null, "kind_detail": null },
+  { "name": "Palestrina", "address": "Via Giovanni Pierluigi da Palestrina 7", "website": null, "kind_detail": "arthouse" },
+  { "name": "Plinius Multisala", "address": "Viale Abruzzi 28", "website": null, "kind_detail": null },
+  { "name": "The Space Odeon", "address": "Via Santa Radegonda 8", "website": null, "kind_detail": "multiplex" },
+  { "name": "UCI Bicocca", "address": "Viale Sarca 336", "website": null, "kind_detail": "multiplex" },
+  { "name": "UCI Certosa", "address": "Via Giovanni Gentile 3", "website": null, "kind_detail": "multiplex" },
+  { "name": "Cinema Godard", "address": "Largo Isarco 2", "website": null, "kind_detail": "arthouse" },
+  { "name": "Arlecchino", "address": "Via San Pietro all'Orto", "website": null, "kind_detail": "arthouse" }
+ ]
+}
