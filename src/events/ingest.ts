@@ -11,6 +11,8 @@ import { normalizeItem, type SourceCtx } from "./normalize.ts";
 import { addDays, endOfRomeDay, parseDay, romeDate, startOfRomeDay } from "./time.ts";
 import { sendAdmin } from "./tg.ts";
 import { describePass, type DescribeReport, type PassOptions } from "./describe.ts";
+import { createPageCache } from "./pageCache.ts";
+import { pricePass, type PricePassOptions, type PriceReport } from "./prices.ts";
 import type { Env } from "./types.ts";
 import type { Category, City, NormEvent, PriceType, RawItem, SourceRow, Window } from "./types.ts";
 
@@ -73,11 +75,13 @@ export function rowToExisting(r: any): Existing { // eslint-disable-line @typesc
     placeName: r.place_name,
     address: r.address,
     category: r.category as Category,
-    priceType: r.price_type as PriceType,
-    priceFrom: num(r.price_from),
-    priceTo: num(r.price_to),
-    priceReduced: num(r.price_reduced),
-    priceWeekend: num(r.price_weekend),
+    // a model-read price counts as empty: a source's own price replaces it
+    priceBy: r.price_by ?? null,
+    priceType: (r.price_by === "llm" ? "unknown" : r.price_type) as PriceType,
+    priceFrom: r.price_by === "llm" ? null : num(r.price_from),
+    priceTo: r.price_by === "llm" ? null : num(r.price_to),
+    priceReduced: r.price_by === "llm" ? null : num(r.price_reduced),
+    priceWeekend: r.price_by === "llm" ? null : num(r.price_weekend),
     url: r.url,
     descriptionShort: r.description_by === "llm" ? null : r.description_short, // a model text counts as empty: a source's own text replaces it
     descriptionBy: r.description_by ?? null,
@@ -86,7 +90,7 @@ export function rowToExisting(r: any): Existing { // eslint-disable-line @typesc
 }
 
 const COLS = `e.id, e.fingerprint, e.status, e.city, e.title, e.start_at, e.end_at, e.all_day, e.place_name, e.address, e.category,
-  e.price_type, e.price_from, e.price_to, e.price_reduced, e.price_weekend, e.url, e.description_short, e.description_by, e.primary_source_id, e.venue_id, COALESCE(s.trust_rank, 99) AS primary_rank`;
+  e.price_type, e.price_from, e.price_to, e.price_reduced, e.price_weekend, e.price_by, e.url, e.description_short, e.description_by, e.primary_source_id, e.venue_id, COALESCE(s.trust_rank, 99) AS primary_rank`;
 
 const PATCH_COLS: Record<string, string> = {
   title: "title", startAt: "start_at", endAt: "end_at", allDay: "all_day", placeName: "place_name", address: "address", category: "category",
@@ -118,8 +122,8 @@ export async function upsertBatch(q: Queryable, src: SourceRow, runId: string | 
     if (m.kind === "new") {
       const fp = fingerprint(ev.title, ev.placeName, ev.startAt);
       const r = await q.query(
-        `INSERT INTO events (city, title, start_at, end_at, all_day, place_name, address, category, price_type, price_from, price_to, price_reduced, price_weekend, url, description_short, fingerprint, primary_source_id, status, venue_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$18,$19,$12,$13,$14,$15,$16,$17) ON CONFLICT (fingerprint) DO NOTHING RETURNING id`,
+        `INSERT INTO events (city, title, start_at, end_at, all_day, place_name, address, category, price_type, price_from, price_to, price_reduced, price_weekend, url, description_short, fingerprint, primary_source_id, status, venue_id, price_by)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$18,$19,$12,$13,$14,$15,$16,$17, CASE WHEN $9 = 'unknown' THEN NULL ELSE 'source' END) ON CONFLICT (fingerprint) DO NOTHING RETURNING id`,
         [ev.city, ev.title, ev.startAt, ev.endAt, ev.allDay, ev.placeName, ev.address, ev.category, ev.priceType, ev.priceFrom, ev.priceTo, ev.url, ev.descriptionShort, fp, src.id, opts.exhibition ? "needs_review" : "ok", opts.venueId ?? null, ev.priceReduced ?? null, ev.priceWeekend ?? null],
       );
       if (!r.rows[0]) continue; // lost a race with a parallel run; the next run merges it
@@ -143,6 +147,10 @@ export async function upsertBatch(q: Queryable, src: SourceRow, runId: string | 
       // a hand-written (admin/user) description is never replaced by a source one; a source text replaces an LLM one
       const handWritten = t.descriptionBy === "manual" || t.descriptionBy === "user";
       if (patch.descriptionShort !== undefined && handWritten) patch.descriptionShort = undefined;
+      // a price typed by a person is never replaced; a source price replaces a model-read one and clears its provenance
+      const priceKeys = ["priceType", "priceFrom", "priceTo", "priceReduced", "priceWeekend"] as const;
+      if (t.priceBy === "manual") for (const k of priceKeys) patch[k] = undefined;
+      const pricePatched = priceKeys.some((k) => patch[k] !== undefined);
       for (const [k, v] of Object.entries(patch)) {
         if (v === undefined) continue;
         vals.push(v);
@@ -151,6 +159,7 @@ export async function upsertBatch(q: Queryable, src: SourceRow, runId: string | 
       if (patch.descriptionShort !== undefined) {
         sets.push(`description_by = NULL, description_evidence = NULL, description_source_url = NULL, description_source_hash = NULL, description_generated_at = NULL, description_prompt_version = NULL`);
       }
+      if (pricePatched) sets.push(`price_by = 'source', price_evidence = NULL, price_source_url = NULL, price_source_hash = NULL, price_source_kind = NULL, price_checked_at = NULL, price_prompt_version = NULL, price_note = NULL`);
       if (m.kind === "review" && t.status === "ok") sets.push(`status = 'needs_review'`);
       if (takesPrimary) {
         vals.push(src.id);
@@ -334,11 +343,11 @@ export async function supersedePass(db: Db, city: City, dry: boolean): Promise<n
   }, dry);
 }
 
-export type IngestReport = { window: { from: string; to: string }; backfill: boolean; dry: boolean; sources: SourceReport[]; superseded: number; descriptions: DescribeReport | null };
+export type IngestReport = { window: { from: string; to: string }; backfill: boolean; dry: boolean; sources: SourceReport[]; superseded: number; descriptions: DescribeReport | null; prices: PriceReport | null };
 
 export async function runIngest(
   db: Db,
-  o: { city?: City; from?: string; to?: string; dry?: boolean; now?: Date; fetcher?: Fetcher; llm?: Llm | null; horizonEnd?: string; onlySource?: string; batchSize?: number; notify?: (n: ExhibitionNote[]) => Promise<void>; cadence?: "daily" | "weekly"; describe?: PassOptions | false },
+  o: { city?: City; from?: string; to?: string; dry?: boolean; now?: Date; fetcher?: Fetcher; llm?: Llm | null; horizonEnd?: string; onlySource?: string; batchSize?: number; notify?: (n: ExhibitionNote[]) => Promise<void>; cadence?: "daily" | "weekly"; describe?: PassOptions | false; prices?: PricePassOptions | false },
 ): Promise<IngestReport> {
   const now = o.now ?? new Date();
   const w = await resolveWindow(db, { from: o.from, to: o.to, now, horizonEnd: o.horizonEnd });
@@ -356,15 +365,25 @@ export async function runIngest(
   for (const c of new Set(sources.map((s) => s.city))) superseded += await supersedePass(db, c, !!o.dry);
   if (!o.dry && w.backfill && reports.some((r) => r.status === "ok")) await setState(db, "ingest:backfill_done", { at: now.toISOString(), to: romeDate(w.to) });
   // description enrichment: real runs only; without ANTHROPIC_API_KEY it returns null and nothing happens
+  // one fetch per page and run: the description step and the price step read the same cached pages
+  const pages = createPageCache(db, fetcher);
   let descriptions: DescribeReport | null = null;
   if (!o.dry && o.describe !== false) {
     try {
-      descriptions = await describePass(db, { fetcher, now, city: o.city, ...(o.describe || {}) });
+      descriptions = await describePass(db, { fetcher, now, city: o.city, pages, ...(o.describe || {}) });
     } catch (e) {
       console.error("describe pass failed:", (e as Error).message);
     }
   }
-  return { window: { from: romeDate(w.from), to: romeDate(w.to) }, backfill: w.backfill, dry: !!o.dry, sources: reports, superseded, descriptions };
+  let prices: PriceReport | null = null;
+  if (!o.dry && o.prices !== false) {
+    try {
+      prices = await pricePass(db, { fetcher, now, city: o.city, pages, ...(o.prices || {}) });
+    } catch (e) {
+      console.error("price pass failed:", (e as Error).message);
+    }
+  }
+  return { window: { from: romeDate(w.from), to: romeDate(w.to) }, backfill: w.backfill, dry: !!o.dry, sources: reports, superseded, descriptions, prices };
 }
 
 // ---- monitoring ----------------------------------------------------------------------------------

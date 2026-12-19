@@ -17,6 +17,7 @@ export type DigestEvent = {
   priceReduced?: number | null;
   priceWeekend?: number | null;
   priceNote?: string | null;
+  priceUnconfirmed?: boolean; // read by the model from an aggregator/press page only: shown with «(уточняется)»
   permanent?: boolean;
   venueId?: string | null;
   venueName?: string | null; // go.venues.name
@@ -62,7 +63,7 @@ export const isLineEvent = (e: DigestEvent) => !e.allDay && !isMultiDay(e);
 const link = (e: DigestEvent) => (e.url && /^https?:\/\//.test(e.url) ? `<a href="${escAttr(e.url)}">${esc(e.title)}</a>` : esc(e.title));
 
 export function eventLine(e: DigestEvent): string {
-  return `${EMOJI[e.category]} ${romeTime(e.startAt)} · ${link(e)} — ${esc(e.placeName)} · ${priceLabel(e)}${mark(e)}`;
+  return `${EMOJI[e.category]} ${romeTime(e.startAt)} · ${link(e)} — ${esc(e.placeName)} · ${priceLabel(e)}${unconfirmed(e)}${mark(e)}`;
 }
 const moreItem = (e: DigestEvent) => {
   const until = isMultiDay(e) && e.endAt ? ` (до ${dayMonth(e.endAt)})` : "";
@@ -102,10 +103,12 @@ export function exhibitionKind(e: DigestEvent): string {
   if (isPermanent(e)) return "Постоянная экспозиция";
   return e.endAt ? `Временная выставка · до ${dayMonthYear(e.endAt)}` : "Выставка · дата окончания не указана";
 }
+// a price only an aggregator or a newspaper gave is shown as unconfirmed
+const unconfirmed = (e: DigestEvent) => (e.priceUnconfirmed && ((e.priceType === "paid" && (e.priceFrom !== null || e.priceTo !== null)) || e.priceType === "free") ? " (уточняется)" : "");
 export function priceLine(e: DigestEvent): string | null {
   const note = e.priceNote?.trim() ? ` (${esc(e.priceNote.trim())})` : "";
-  if (e.priceType === "free") return `Цена: бесплатно${note}`;
-  if (e.priceType === "paid" && (e.priceFrom !== null || e.priceTo !== null)) return `Цена: ${esc(priceLabel(e))}${note}`;
+  if (e.priceType === "free") return `Цена: бесплатно${unconfirmed(e)}${note}`;
+  if (e.priceType === "paid" && (e.priceFrom !== null || e.priceTo !== null)) return `Цена: ${esc(priceLabel(e))}${unconfirmed(e)}${note}`;
   return note ? `Цена:${note}` : null;
 }
 /** One exhibition without the 📍 line. */

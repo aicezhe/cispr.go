@@ -3,7 +3,7 @@ import { MERGE_AT, REVIEW_AT, fingerprint, samePlace, similarity } from "./text.
 import { romeDate } from "./time.ts";
 import type { NormEvent } from "./types.ts";
 
-export type Existing = NormEvent & { id: string; fingerprint: string; status: "ok" | "needs_review" | "rejected" | "cancelled"; primaryRank: number; primarySourceId?: string | null; venueId?: string | null; descriptionBy?: string | null };
+export type Existing = NormEvent & { id: string; fingerprint: string; status: "ok" | "needs_review" | "rejected" | "cancelled"; primaryRank: number; primarySourceId?: string | null; venueId?: string | null; descriptionBy?: string | null; priceBy?: string | null };
 
 export type Match =
   | { kind: "exact"; target: Existing }
