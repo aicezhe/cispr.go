@@ -1,6 +1,7 @@
 // The ONE place that says what /suggest asks for. Adding a type or a field is a change to this data, not a new handler:
 // the flow (src/suggest/engine.ts), the validation, the preview card and the venue/exhibition created on approval all read it.
 import { SUBMIT_TYPES, type ActivityId } from "../events/typeMap.ts";
+import { GROUPS, KIND_LABELS } from "../places/groups.ts";
 
 export type SuggestType = Exclude<ActivityId, "club">;
 export type Opt = { v: string; l: string };
@@ -13,6 +14,7 @@ export type Field = {
   required: boolean;        // optional fields get [Пропустить]
   min?: number; max?: number; // text length (characters)
   options?: Opt[];          // enum / multi
+  optionsBy?: { field: string; map: Record<string, Opt[]> }; // options that depend on an earlier answer (the kinds of the chosen group)
   when?: { field: string; in: string[] }; // asked only when another answer is one of these
   nudge?: boolean;          // link: when skipped, ask once more
   card?: "line" | "hidden"; // how the preview card shows it (default: a «Label: value» line)
@@ -24,7 +26,12 @@ export type TypeSchema = {
   kindField?: string;                       // the enum that says what the place is
   exhibitionKinds?: string[];               // kind values that are exhibitions (an event card), everything else is a venue
   venueTypeByKind?: Record<string, "museum" | "theatre">; // venues.type for a place of this kind (default: permanent_place)
+  venueType?: string;                       // venues.type for every place of this type (cafe -> 'cafe')
 };
+
+/** The field with its options worked out from the answers so far (an enum whose options depend on another answer). */
+export const resolveField = (f: Field, data: Record<string, unknown>): Field =>
+  f.optionsBy ? { ...f, options: f.optionsBy.map[String(data[f.optionsBy.field])] ?? [] } : f;
 
 const opts = (...pairs: [string, string][]): Opt[] => pairs.map(([v, l]) => ({ v, l }));
 
@@ -42,9 +49,15 @@ const PRICE = (ask: string): Field => ({ id: "price", label: "Цена", ask, ki
 export const SCHEMAS: Record<SuggestType, TypeSchema> = {
   cafe: {
     type: "cafe",
+    kindField: "kind",
+    venueType: "cafe",
     fields: [
-      { id: "tier", label: "Цены", ask: "Ценовой уровень?", kind: "enum", required: true, options: opts(["1", "€"], ["2", "€€"], ["3", "€€€"]) },
+      // group first (src/places/groups.ts), then the kind inside it: an approved place lands in that group by its kind
+      { id: "group", label: "Раздел", ask: "Что это за место?", kind: "enum", required: true, card: "hidden", options: GROUPS.cafe!.map((g) => ({ v: g.key, l: `${g.emoji} ${g.label}` })) },
+      { id: "kind", label: "Тип", ask: "Какой именно?", kind: "enum", required: true,
+        optionsBy: { field: "group", map: Object.fromEntries(GROUPS.cafe!.map((g) => [g.key, g.kindDetails.map((k) => ({ v: k, l: KIND_LABELS[k] }))])) } },
       { id: "format", label: "Формат", ask: "Что там можно? Отметьте и нажмите «Готово».", kind: "multi", required: true, options: opts(["coffee", "кофе"], ["breakfast", "завтраки"], ["lunch", "обед"], ["dinner", "ужин"], ["aperitivo", "аперитив"], ["dessert", "десерты"]) },
+      { id: "tier", label: "Цены", ask: "Ценовой уровень?", kind: "enum", required: true, options: opts(["1", "€"], ["2", "€€"], ["3", "€€€"]) },
       LINK,
     ],
   },

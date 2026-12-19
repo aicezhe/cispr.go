@@ -7,7 +7,7 @@ import { esc } from "../events/format.ts";
 import { parseKey } from "../lib/calendar.ts";
 import { calendarRows } from "../events/flow.ts";
 import { CITIES, type City } from "../events/types.ts";
-import { COMMON_HEAD, COMMON_TAIL, SCHEMAS, SUGGEST_TYPES, isSuggestType, type Field, type SuggestType } from "./schemas.ts";
+import { COMMON_HEAD, COMMON_TAIL, SCHEMAS, SUGGEST_TYPES, isSuggestType, resolveField, type Field, type SuggestType } from "./schemas.ts";
 import { checkField } from "./validate.ts";
 
 export type Draft = { step: string; data: Record<string, unknown>; trail: string[]; editing: boolean; nudged: boolean; cal: string | null };
@@ -20,7 +20,7 @@ const applies = (f: Field, data: Record<string, unknown>) => !f.when || f.when.i
 /** The fields asked for this draft's type, in order. Before a type is chosen: none. */
 export function fieldList(data: Record<string, unknown>): Field[] {
   if (!isSuggestType(data.type)) return [];
-  return [...COMMON_HEAD, ...SCHEMAS[data.type].fields, ...COMMON_TAIL].filter((f) => applies(f, data));
+  return [...COMMON_HEAD, ...SCHEMAS[data.type].fields, ...COMMON_TAIL].filter((f) => applies(f, data)).map((f) => resolveField(f, data));
 }
 export const stepIds = (data: Record<string, unknown>): string[] => ["city", "type", ...fieldList(data).map((f) => f.id), "preview"];
 const has = (v: unknown) => v !== undefined && v !== null && v !== "" && !(Array.isArray(v) && !v.length);
@@ -88,7 +88,7 @@ export function screen(d: Draft, today: string, notice?: string, previewHtml?: s
 export type StepResult = { done?: "cancel" | "submit"; notice?: string; error?: string };
 const nextAfter = (d: Draft): string => {
   const missing = firstMissing(d.data);
-  if (d.editing) { d.editing = false; return missing ?? "preview"; }
+  if (d.editing) { if (missing) return missing; d.editing = false; return "preview"; } // a changed answer can bring a new question in: ask it, then back to the preview
   const ids = stepIds(d.data);
   const i = ids.indexOf(d.step);
   return ids[i + 1] ?? "preview";
@@ -103,6 +103,8 @@ export function answerStep(d: Draft, raw: unknown, now: Date): StepResult {
   if (!r.ok) return { error: r.error };
   d.data[f.id] = r.value;
   d.cal = null;
+  // an answer that depended on this one and is no longer one of its options is asked again (the group changed, the kind did not fit)
+  for (const g of fieldList(d.data)) if (g.optionsBy?.field === f.id && d.data[g.id] !== undefined && !g.options?.some((o) => o.v === d.data[g.id])) delete d.data[g.id];
   goto(d, nextAfter(d));
   return { notice: r.notice };
 }

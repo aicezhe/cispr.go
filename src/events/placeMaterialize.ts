@@ -15,10 +15,11 @@ export async function materialize(q: Queryable, eventId: string): Promise<string
   const d = e.suggest_data as Record<string, unknown>;
   if (isExhibitionKind({ ...d, type: e.suggest_kind })) return null;
   const s = SCHEMAS[e.suggest_kind as SuggestType];
-  const venueType = (s.kindField && s.venueTypeByKind?.[String(d[s.kindField])]) || "permanent_place";
+  const venueType = (s.kindField && s.venueTypeByKind?.[String(d[s.kindField])]) || s.venueType || "permanent_place";
+  const isCafe = venueType === "cafe"; // a café lands in its group by its kind
   await q.query(
-    `INSERT INTO venues (city, name, type, address, website, suggested_by) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (city, name) DO NOTHING`,
-    [e.city, e.title, venueType, e.address, e.url, e.submitted_by_telegram_id],
+    `INSERT INTO venues (city, name, type, address, website, suggested_by, kind_detail, format, source_note) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (city, name) DO NOTHING`,
+    [e.city, e.title, venueType, e.address, e.url, e.submitted_by_telegram_id, isCafe ? (d.kind as string) ?? null : null, isCafe && Array.isArray(d.format) ? d.format : [], isCafe ? "suggested via /suggest" : null],
   );
   const v = (await q.query("SELECT id FROM venues WHERE city = $1 AND name = $2", [e.city, e.title])).rows[0];
   if (v) await q.query("UPDATE events SET venue_id = $2 WHERE id = $1", [eventId, v.id]);
