@@ -10,6 +10,7 @@ import { normalizeItem } from "./normalize.ts";
 import { MANUAL_SOURCE_NAME } from "./sources.ts";
 import { handlePublic } from "./flow.ts";
 import { DESCRIBE_COMMANDS, describeAdminReply } from "./describeAdmin.ts";
+import { PRICE_COMMANDS, priceAdminReply } from "./priceAdmin.ts";
 import { guardedCallback, guardedMessage } from "./guard.ts";
 import { CURATE_COMMANDS, curateReplies } from "./curateAdmin.ts";
 import { handleAdminText, handleModerationCallback, handleSuggestCallback, handleSuggestCommand, handleSuggestText, handleUserAdminCommand, USER_ADMIN_COMMANDS } from "./suggest.ts";
@@ -131,7 +132,7 @@ async function advance(c: Ctx, chat: number, text: string, dlg: Dialog) {
 }
 
 // Admin-only commands handled below (private chat with ADMIN_TELEGRAM_ID). src/bot/commands.ts checks its admin list against this.
-export const ADMIN_COMMANDS_HANDLED = ["/sources", "/venues", "/venue", "/preview", "/addevent", "/cancel", ...DESCRIBE_COMMANDS, ...CURATE_COMMANDS, ...USER_ADMIN_COMMANDS] as const;
+export const ADMIN_COMMANDS_HANDLED = ["/sources", "/venues", "/venue", "/preview", "/addevent", "/cancel", ...DESCRIBE_COMMANDS, ...PRICE_COMMANDS, ...CURATE_COMMANDS, ...USER_ADMIN_COMMANDS] as const;
 
 // Entry point of the webhook: every handler runs inside the guard (answer the callback, log, "Что-то пошло не так" + [Назад]).
 export async function handleUpdate(u: Update, c: Ctx): Promise<void> {
@@ -197,6 +198,7 @@ async function dispatchUpdate(u: Update, c: Ctx): Promise<void> {
     for (const part of await curateReplies(cmd, text, { db: c.db, now: c.now })) await sendMessage(chat, part, undefined, c.env, c.f);
     return;
   }
+  if ((PRICE_COMMANDS as readonly string[]).includes(cmd)) return void (await sendMessage(chat, await priceAdminReply(cmd, text, { db: c.db, env: c.env, now: c.now, f: c.f }), undefined, c.env, c.f));
   if ((DESCRIBE_COMMANDS as readonly string[]).includes(cmd)) return void (await sendMessage(chat, await describeAdminReply(cmd, text, { db: c.db, env: c.env, now: c.now, f: c.f }), undefined, c.env, c.f));
   if (cmd === "/sources") return void (await sendMessage(chat, await sourcesText(c.db), undefined, c.env, c.f));
   if (cmd === "/venues") return void (await sendMessage(chat, await venuesText(c.db, parseCity(text) ?? "parma"), undefined, c.env, c.f));

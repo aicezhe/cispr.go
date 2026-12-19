@@ -15,19 +15,21 @@ const MAX_ITEMS = 40;
 /** Upcoming exhibitions (all fields) and events (price, link) with something missing, each with the command that fixes it. Returns messages. */
 export async function missingReport(db: Db, city: City, now: Date): Promise<string[]> {
   const r = await db.query(
-    `SELECT e.id, e.title, e.category, e.price_type, e.description_short, e.url, e.venue_id, e.place_name, v.name AS venue_name, COALESCE(NULLIF(e.address_override, ''), v.address) AS address
+    `SELECT e.id, e.title, e.category, e.price_type, e.price_by, e.price_source_kind, e.description_short, e.url, e.venue_id, e.place_name, v.name AS venue_name, COALESCE(NULLIF(e.address_override, ''), v.address) AS address
      FROM events e LEFT JOIN venues v ON v.id = e.venue_id
      WHERE e.city = $1 AND e.status IN ('ok', 'needs_review') AND (e.permanent OR v.type = 'permanent_place' OR COALESCE(e.end_at, e.start_at) >= $2)
      ORDER BY (e.category = 'exhibition') DESC, e.title`,
     [city, now],
   );
   type Item = { id: string; title: string; exhibition: boolean; lacks: string[]; fixes: string[] };
+  const unconfirmed: string[] = [];
   const items: Item[] = [];
   for (const x of r.rows) {
     const ex = x.category === "exhibition";
     const lacks: string[] = [];
     const fixes: string[] = [];
     const id = short(x.id);
+    if (x.price_by === "llm" && x.price_type !== "unknown" && (x.price_source_kind === "aggregator" || x.price_source_kind === "press")) unconfirmed.push(`• ${esc(x.title)} <code>${id}</code> (${x.price_source_kind === "press" ? "пресса" : "агрегатор"})`);
     if (x.price_type === "unknown") { lacks.push("цена"); fixes.push(`/setprice ${id} intero € 8; ridotto € 5`); }
     if (ex && !x.description_short?.trim()) { lacks.push("описание"); fixes.push(`/describe ${id} текст до 200 символов`); }
     if (ex && !x.venue_id) { lacks.push("площадка"); fixes.push(`/setvenue ${id} название площадки`); }
@@ -35,12 +37,13 @@ export async function missingReport(db: Db, city: City, now: Date): Promise<stri
     if (!x.url?.trim()) { lacks.push("ссылка"); fixes.push(ex ? `ссылка: official_url в data/exhibitions.json` : `ссылка: отредактировать событие`); }
     if (lacks.length) items.push({ id, title: x.title, exhibition: ex, lacks, fixes });
   }
-  if (!items.length) return ["Всё заполнено: у ближайших выставок и событий есть цена, описание, площадка, адрес и ссылка."];
+  if (!items.length && !unconfirmed.length) return ["Всё заполнено: у ближайших выставок и событий есть цена, описание, площадка, адрес и ссылка."];
   const lines = [`<b>Чего не хватает · ${esc(city)}</b>`, `Выставок: ${items.filter((i) => i.exhibition).length}, событий: ${items.filter((i) => !i.exhibition).length}`];
   for (const i of items.slice(0, MAX_ITEMS)) {
     lines.push("", `${i.exhibition ? "🎨" : "•"} <b>${esc(i.title)}</b> <code>${i.id}</code>`, `   нет: ${i.lacks.join(", ")}`, ...i.fixes.map((f) => `   ${esc(f)}`));
   }
   if (items.length > MAX_ITEMS) lines.push("", `… и ещё ${items.length - MAX_ITEMS}.`);
+  if (unconfirmed.length) lines.push("", "<b>Цена не подтверждена официальным источником</b> (в карточке: «уточняется»; проверить: /priceinfo id, задать: /setprice id цена)", ...unconfirmed.slice(0, MAX_ITEMS));
   return splitLines(lines);
 }
 
@@ -51,12 +54,12 @@ export async function setPrice(db: Db, ref: string, text: string): Promise<strin
   if (!t) return "Использование: /setprice &lt;id&gt; &lt;цена&gt;, например: /setprice 1a2b3c4d intero € 8; ridotto € 5";
   if (t.length > 120 || /[<>]/.test(t)) return "Цена: до 120 символов, без HTML.";
   if (t === "-") {
-    await db.query("UPDATE events SET price_type = 'unknown', price_from = NULL, price_to = NULL, price_reduced = NULL, price_weekend = NULL, updated_at = now() WHERE id = $1", [id]);
+    await db.query("UPDATE events SET price_type = 'unknown', price_from = NULL, price_to = NULL, price_reduced = NULL, price_weekend = NULL, price_note = NULL, price_by = NULL, price_evidence = NULL, price_source_url = NULL, price_source_hash = NULL, price_source_kind = NULL, price_checked_at = NULL, price_prompt_version = NULL, updated_at = now() WHERE id = $1", [id]);
     return "Цена сброшена (неизвестна).";
   }
   const p = parsePrice(t);
   if (p.type === "unknown") return "Не понял цену. Примеры: «€12», «intero € 8; ridotto € 5», «feriale € 13; festivo € 15», «da € 10», «ingresso libero». Сбросить: «-».";
-  await db.query("UPDATE events SET price_type = $2, price_from = $3, price_to = $4, price_reduced = $5, price_weekend = $6, updated_at = now() WHERE id = $1", [id, p.type, p.from, p.to, p.reduced ?? null, p.weekend ?? null]);
+  await db.query("UPDATE events SET price_type = $2, price_from = $3, price_to = $4, price_reduced = $5, price_weekend = $6, price_by = 'manual', price_evidence = NULL, price_source_url = NULL, price_source_hash = NULL, price_source_kind = NULL, price_prompt_version = NULL, price_checked_at = now(), updated_at = now() WHERE id = $1", [id, p.type, p.from, p.to, p.reduced ?? null, p.weekend ?? null]);
   const label = p.type === "free" ? "бесплатно" : priceLabel({ priceType: p.type, priceFrom: p.from, priceTo: p.to, priceReduced: p.reduced, priceWeekend: p.weekend });
   return `Цена сохранена: ${esc(label)}`;
 }

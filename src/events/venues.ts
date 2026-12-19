@@ -146,9 +146,9 @@ async function applyHandData(q: Queryable, id: string, x: SeedExhibition, pr: Re
     );
   }
   if (pr && pr.type !== "unknown") {
-    await q.query("UPDATE events SET price_type = $2, price_from = $3, price_to = $4, price_reduced = $5, price_weekend = $6 WHERE id = $1", [id, pr.type, pr.from, pr.to, pr.reduced ?? null, pr.weekend ?? null]);
+    await q.query("UPDATE events SET price_type = $2, price_from = $3, price_to = $4, price_reduced = $5, price_weekend = $6, price_by = 'manual', price_evidence = NULL, price_source_url = NULL, price_source_hash = NULL, price_source_kind = NULL WHERE id = $1", [id, pr.type, pr.from, pr.to, pr.reduced ?? null, pr.weekend ?? null]);
   }
-  if (x.price_note) await q.query("UPDATE events SET price_note = $2 WHERE id = $1", [id, x.price_note.trim()]);
+  if (x.price_note) await q.query("UPDATE events SET price_note = $2, price_by = COALESCE(price_by, 'manual') WHERE id = $1", [id, x.price_note.trim()]);
   await q.query("UPDATE events SET permanent = $2 WHERE id = $1", [id, x.permanent === true]);
   if (x.address) await q.query("UPDATE events SET address_override = $2 WHERE id = $1", [id, x.address.trim()]);
   if (x.official_url) await q.query("UPDATE events SET url = $2 WHERE id = $1", [id, x.official_url]);
