@@ -351,3 +351,31 @@ test("descriptions: exhibitions are described from their own link or the venue's
   assert.equal(llmCalls.length, 2);
   assert.ok(!gets.some((u) => u.includes("nowhere")) && gets.length === 2);
 });
+
+test("data/exhibitions.json: permanent collections have no end date, an existing venue, evidence, and no invented facts", { skip }, async () => {
+  const venues = JSON.parse(readFileSync(new URL("../../data/venues_parma.json", import.meta.url), "utf8")).venues as { name: string; website: string | null }[];
+  const perm = MANUAL_EXHIBITIONS.filter((x) => x.permanent);
+  assert.ok(perm.length >= 7);
+  for (const x of perm) {
+    assert.equal(x.end ?? null, null, x.title);
+    assert.ok(venues.some((v) => v.name === x.venue), `${x.title}: venue ${x.venue} is in venues_parma.json`);
+    assert.match(x.evidence, /official|\.it|\.org|complessopilotta|unipr/i);
+    assert.equal(x.description, undefined, `${x.title}: no description without a source`);
+    if (x.official_url) { // the link is on the venue's own site
+      const site = venues.find((v) => v.name === x.venue)!.website;
+      const parent = site ?? "https://complessopilotta.it/";
+      assert.equal(new URL(x.official_url).hostname.replace(/^www\./, ""), new URL(parent).hostname.replace(/^www\./, ""), x.title);
+    }
+  }
+  // prices only where the official page was read: exactly these three
+  assert.deepEqual(perm.filter((x) => x.price_full !== undefined).map((x) => [x.venue, x.price_full, x.price_reduced ?? null]).sort(), [["Fondazione Magnani-Rocca", 15, null], ["Museo Glauco Lombardi", 7, 5], ["Museo d'Arte Cinese ed Etnografico", 5, 2]].sort());
+  assert.deepEqual(validateSeedExhibitions(), []);
+  // they render as "Постоянная экспозиция" cards without «до …»
+  await reset();
+  await seedVenues(h.db, JSON.parse(readFileSync(new URL("../../data/venues_parma.json", import.meta.url), "utf8")));
+  await h.db.query("UPDATE events SET status = 'ok'; UPDATE event_sources SET status = 'active'");
+  const t = (await answerDay(h.db, "parma", DAY, ENVB, "2026-12-19")).messages.join("\n");
+  assert.match(t, /<b>Collezione del Museo Glauco Lombardi<\/b>\nПостоянная экспозиция\nЦена: €7, ред\. €5 \(бесплатно до 14 лет\)\n🔗/);
+  assert.match(t, /📍 Museo Glauco Lombardi · Strada G\. Garibaldi 15, Parma/);
+  assert.match(t, /<b>Collezioni della Galleria Nazionale<\/b>\nПостоянная экспозиция\n🔗/); // no price: not confirmed
+});

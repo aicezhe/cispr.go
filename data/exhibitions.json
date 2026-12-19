@@ -65,6 +65,85 @@
       "end": "2026-12-31",
       "verified": false,
       "evidence": "venue and start date unknown; only the end date was given"
+    },
+    {
+      "title": "Collezioni della Galleria Nazionale",
+      "place": "Galleria Nazionale",
+      "venue": "Galleria Nazionale",
+      "start": "2026-12-19",
+      "verified": true,
+      "evidence": "complessopilotta.it/galleria-nazionale/ (page of the Galleria Nazionale: 'collezioni della Galleria'). Start = date of verification (2026-12-19), not an opening date.",
+      "permanent": true,
+      "official_url": "https://complessopilotta.it/galleria-nazionale/"
+    },
+    {
+      "title": "Collezioni del Museo Archeologico Nazionale",
+      "place": "Museo Archeologico Nazionale",
+      "venue": "Museo Archeologico Nazionale",
+      "start": "2026-12-19",
+      "verified": true,
+      "evidence": "complessopilotta.it/museo-archeologico/ ('il Museo e le sue collezioni'). Start = date of verification (2026-12-19), not an opening date.",
+      "permanent": true,
+      "official_url": "https://complessopilotta.it/museo-archeologico/"
+    },
+    {
+      "title": "Collezioni del Museo Bodoniano",
+      "place": "Museo Bodoniano",
+      "venue": "Museo Bodoniano",
+      "start": "2026-12-19",
+      "verified": true,
+      "evidence": "complessopilotta.it/il-museo-bodoniano/ ('le edizioni e gli altri cimeli appartenuti all'officina di Bodoni', 'le collezioni'). Start = date of verification (2026-12-19), not an opening date.",
+      "permanent": true,
+      "official_url": "https://complessopilotta.it/il-museo-bodoniano/"
+    },
+    {
+      "title": "Collezione del Museo d'Arte Cinese ed Etnografico",
+      "place": "Museo d'Arte Cinese ed Etnografico",
+      "venue": "Museo d'Arte Cinese ed Etnografico",
+      "start": "2026-12-19",
+      "verified": true,
+      "evidence": "museocineseparma.org/it/ (menu 'La Collezione', 'Collezione Ceramiche'; tickets 'Ordinario / Standard : € 5,00', 'Ridotto / Under 18 : € 2,00'). Start = date of verification (2026-12-19), not an opening date.",
+      "permanent": true,
+      "price_full": 5,
+      "price_reduced": 2,
+      "price_note": "ред. — до 18 лет",
+      "official_url": "https://museocineseparma.org/it/"
+    },
+    {
+      "title": "Collezione del Museo Glauco Lombardi",
+      "place": "Museo Glauco Lombardi",
+      "venue": "Museo Glauco Lombardi",
+      "start": "2026-12-19",
+      "verified": true,
+      "evidence": "museoglaucolombardi.it/opera/ ('Collezione'), /contatti-e-biglietti/ ('Ingresso € 7,00', 'Ridotto € 5,00', 'Gratuito fino a 14 anni'), address 'Strada G. Garibaldi, 15, 43121 Parma'. Start = date of verification (2026-12-19), not an opening date.",
+      "permanent": true,
+      "price_full": 7,
+      "price_reduced": 5,
+      "price_note": "бесплатно до 14 лет",
+      "address": "Strada G. Garibaldi 15, Parma",
+      "official_url": "https://www.museoglaucolombardi.it/opera/"
+    },
+    {
+      "title": "Collezione permanente della Fondazione Magnani-Rocca",
+      "place": "Fondazione Magnani-Rocca",
+      "venue": "Fondazione Magnani-Rocca",
+      "start": "2026-12-19",
+      "verified": true,
+      "evidence": "magnanirocca.it ('La Collezione Permanente'); /orari-e-biglietti/ ('Intero 15 €', the ticket includes the temporary exhibition, the permanent collection and the park). Start = date of verification (2026-12-19), not an opening date.",
+      "permanent": true,
+      "price_full": 15,
+      "price_note": "билет включает временную выставку, коллекцию и парк",
+      "official_url": "https://www.magnanirocca.it/category/collezione-luigi-magnani/"
+    },
+    {
+      "title": "Collezioni del Sistema Museale di Ateneo",
+      "place": "Sistema Museale di Ateneo (musei universitari)",
+      "venue": "Sistema Museale di Ateneo (musei universitari)",
+      "start": "2026-12-19",
+      "verified": true,
+      "evidence": "sma.unipr.it/it/ ('Musei e Collezioni', 'chiusura del MUST e delle Collezioni'; MUST, Orto Botanico, CSAC, MuDeS). Start = date of verification (2026-12-19), not an opening date.",
+      "permanent": true,
+      "official_url": "https://www.sma.unipr.it/it/"
     }
   ]
 }
