@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, before, test } from "node:test";
 import { handleUpdate } from "./admin.ts";
-import { seedCafes, validateCafeFile, type CafeData, type CafeFile } from "./cafes.ts";
+import { loadCafeFiles, seedAllCafes, seedCafes, validateCafeFile, type CafeData, type CafeFile } from "./cafes.ts";
 import { makeDb, TEST_URL } from "./testdb.ts";
 import { romeLocal } from "./time.ts";
 import { approveEvent } from "./userEvents.ts";
@@ -305,4 +305,99 @@ test("«Готовые встречи» are Parma's: no button in other cities",
   await b.say("/events"); await b.press("f:c:milano"); await b.press("f:d:today"); await b.press("f:t:cafe");
   assert.match(b.text(), /Caffè A/);
   assert.ok(!b.data().includes("f:g:meet"));
+});
+
+// ---------------------------------------------------------------- Milan
+const DATA = new URL("../../data/", import.meta.url).pathname;
+const MILANO: CafeFile = JSON.parse(readFileSync(new URL("../../data/cafes_milano.json", import.meta.url), "utf8"));
+const toMilan = async (b: ReturnType<typeof bot>) => { await b.say("/events"); await b.press("f:c:milano"); await b.press("f:d:today"); await b.press("f:t:cafe"); };
+
+test("data/cafes_milano.json: 43 valid venues, nothing invented, one row per branch with its own address", () => {
+  assert.deepEqual(validateCafeFile(MILANO), []);
+  assert.equal(MILANO.city, "milano");
+  assert.equal(MILANO.venues.length, 43);
+  assert.ok(MILANO.venues.every((v) => v.price_tier === null && v.source_note === "web research 2026-12-19"));
+  assert.equal(MILANO.venues.find((v) => v.name === "Nik's & Co")!.website, "https://www.niksandco.it/milano/");
+  assert.equal(MILANO.venues.filter((v) => v.address === null).length, 13);
+  const cafezal = MILANO.venues.filter((v) => v.name.startsWith("Cafezal"));
+  assert.equal(cafezal.length, 3);
+  assert.equal(new Set(cafezal.map((v) => v.address)).size, 3, "the three Cafezal branches are three rows");
+  const counts = Object.fromEntries(countGroups("cafe", MILANO.venues.map((v) => v.kind_detail)).map((c) => [c.group.key, c.count]));
+  assert.deepEqual(counts, { coffee: 17, bars: 11, food: 15 }, "pizzerias are in the food group");
+});
+
+test("per-city loading: every data/cafes_<city>.json is found, validated first, and seeded into its own city", { skip }, async () => {
+  await reset();
+  assert.deepEqual(loadCafeFiles(DATA).map((f) => f.city), ["milano", "parma"]);
+  const r = await seedAllCafes(h.db, DATA);
+  assert.deepEqual(Object.fromEntries(Object.entries(r).map(([c, x]) => [c, [x.total, x.created]])), { milano: [43, 43], parma: [30, 30] });
+  const per = (await h.db.query("SELECT city, count(*)::int n FROM venues WHERE type = 'cafe' GROUP BY city ORDER BY city")).rows;
+  assert.deepEqual(per.map((x: any) => [x.city, x.n]), [["milano", 43], ["parma", 30]]);
+  const again = await seedAllCafes(h.db, DATA);
+  assert.deepEqual(Object.values(again).map((x) => [x.created, x.updated, x.unchanged]), [[0, 0, 43], [0, 0, 30]], "idempotent");
+  // the same name in another city is a different venue; Parma is untouched by the Milan file
+  await h.db.query("INSERT INTO venues (city, name, type, address, kind_detail) VALUES ('parma', 'Berberè', 'cafe', 'Via Parma 1', 'pizzeria')");
+  const third = await seedAllCafes(h.db, DATA);
+  assert.equal(third.milano.unchanged, 43);
+  assert.equal((await h.db.query("SELECT count(*)::int n FROM venues WHERE name = 'Berberè'")).rows[0].n, 2);
+  // merge with an existing Milan row
+  await h.db.query("DELETE FROM venues WHERE type = 'cafe' AND city = 'milano'");
+  await h.db.query("INSERT INTO venues (city, name, type, address, kind_detail) VALUES ('milano', 'bar basso', 'cafe', NULL, NULL)");
+  const merged = await seedAllCafes(h.db, DATA);
+  assert.deepEqual([merged.milano.created, merged.milano.updated], [42, 1]);
+  assert.equal((await h.db.query("SELECT address FROM venues WHERE city = 'milano' AND lower(name) = 'bar basso'")).rows[0].address, "Via Plinio 39");
+  // one invalid file blocks the whole run: nothing is written
+  await reset();
+  await assert.rejects(seedAllCafes(h.db, new URL("./fixtures-cafes-bad/", import.meta.url).pathname), /ENOENT|invalid/);
+  assert.equal((await h.db.query("SELECT count(*)::int n FROM venues WHERE type = 'cafe'")).rows[0].n, 0);
+});
+
+test("a second branch with the same name and another address is reported, never silently merged", { skip }, async () => {
+  await reset();
+  const r = await seedCafes(h.db, { city: "milano", venues: [cafe("Berberè", "pizzeria", { address: "Via Sebenico 21" }), cafe("Berberè", "pizzeria", { address: "Via Altra 5" })] });
+  assert.deepEqual([r.created, r.skipped.length], [1, 1]);
+  assert.match(r.skipped[0].reason, /other address/);
+});
+
+test("Milan in the bot: the same group screen as Parma (counts, pizzeria in food), pagination, no meetups button; null-address cards", { skip }, async () => {
+  await reset();
+  await seedAllCafes(h.db, DATA);
+  const b = bot();
+  await toMilan(b);
+  console.log("--- milan group screen ---\n" + b.text() + "\n" + b.labels().join(" | ") + "\n");
+  assert.match(b.text(), /Кафе в Милане/);
+  assert.match(b.text(), /Мест: 43/);
+  assert.deepEqual(b.labels().slice(0, 4), ["☕ Кофе и завтраки · 17", "🍷 Аперитив и бары · 11", "🍝 Рестораны и траттории · 15", "Все · 43"]);
+  assert.ok(!b.data().includes("f:g:meet"), "meetups are Parma's");
+  for (const d of b.data()) assert.ok(Buffer.byteLength(d) < 64, d);
+  await b.press("f:g:food");
+  assert.match(b.text(), /\(1\/3\)/);
+  await b.press("f:p"); await b.press("f:p");
+  assert.match(b.text(), /\(3\/3\)/);
+  assert.equal((b.text().match(/<b>/g) ?? []).length, 1 + 5, "15 = 5 + 5 + 5");
+  const dry = placeCardHtml({ id: "1", name: "Dry Milano", address: null, website: null, kind_detail: "pizzeria", format: ["lunch", "dinner"], suggested_by: null }, "cafe");
+  assert.equal(dry, "🍝 <b>Dry Milano</b>\nпиццерия · обед, ужин");
+  await b.press("f:g:b");
+  await b.press("f:g:coffee");
+  assert.match(b.text(), /Bar Affori|Bugan Coffee|Caffè Pascucci|Cafezal/);
+  assert.doesNotMatch(b.text(), /null|None|undefined/);
+  // Parma stays as it was
+  const p = bot(2);
+  await toCafes(p);
+  assert.match(p.text(), /Мест: 30/);
+});
+
+test("admin /venues cafes milano: counts per group and the places with no group", { skip }, async () => {
+  await reset();
+  await seedAllCafes(h.db, DATA);
+  await h.db.query("UPDATE venues SET kind_detail = NULL WHERE name = 'Rita'");
+  const b = bot(777);
+  await b.say("/venues cafes milano");
+  const t = b.calls.filter((c) => c.method === "sendMessage").map((c) => c.body.text).join("\n");
+  assert.match(t, /Кафе · milano: 43/);
+  assert.match(t, /☕ Кофе и завтраки: 17/);
+  assert.match(t, /🍷 Аперитив и бары: 10/);
+  assert.match(t, /🍝 Рестораны и траттории: 15/);
+  assert.match(t, /📍 Другое: 1/);
+  assert.match(t, /Без раздела \(1\): Rita/);
 });
