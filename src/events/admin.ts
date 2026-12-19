@@ -9,13 +9,14 @@ import { upsertBatch } from "./ingest.ts";
 import { normalizeItem } from "./normalize.ts";
 import { MANUAL_SOURCE_NAME } from "./sources.ts";
 import { handlePublic } from "./answer.ts";
+import { handleAdminText, handleModerationCallback, handleSuggestCallback, handleSuggestCommand, handleSuggestText, handleUserAdminCommand, USER_ADMIN_COMMANDS } from "./suggest.ts";
 import type { ChatType } from "./query.ts";
 import { answerCallback, editMessage, sendMessage } from "./tg.ts";
 import { addDays, parseDay, romeDate, romeLocal } from "./time.ts";
 import type { City, SourceRow } from "./types.ts";
 
 type Update = {
-  message?: { chat: { id: number; type?: ChatType }; from?: { id: number; is_bot?: boolean }; sender_chat?: unknown; text?: string };
+  message?: { chat: { id: number; type?: ChatType }; from?: { id: number; is_bot?: boolean }; sender_chat?: unknown; text?: string; message_id?: number };
   callback_query?: { id: string; from: { id: number; is_bot?: boolean }; data?: string; message?: { chat: { id: number }; message_id: number } };
 };
 type Ctx = { db: Db; env: Env; f?: typeof fetch; now?: Date };
@@ -94,10 +95,15 @@ async function advance(c: Ctx, chat: number, text: string, dlg: Dialog) {
   return sendMessage(chat, r.ok ? "Сохранено (источник manual, приоритет 0)." : `Не сохранено: ${esc(r.reason)}`, undefined, c.env, c.f);
 }
 
+// Admin-only commands handled below (private chat with ADMIN_TELEGRAM_ID).
+export const ADMIN_COMMANDS_HANDLED = ["/sources", "/preview", "/addevent", "/cancel", ...USER_ADMIN_COMMANDS] as const;
+
 export async function handleUpdate(u: Update, c: Ctx): Promise<void> {
   const cb = u.callback_query;
   if (cb) {
     if (cb.data?.startsWith("q:")) return handlePublic(u as Parameters<typeof handlePublic>[0], c); // public day buttons
+    if (cb.data?.startsWith("sg:") || cb.data?.startsWith("my:")) return handleSuggestCallback(cb, c); // /suggest form and /myevents (any user)
+    if (cb.data?.startsWith("um:")) return handleModerationCallback(cb, c); // moderation of user events (checks the admin itself)
     if (!isAdmin(c.env, cb.from.id)) return void (await answerCallback(cb.id, "Нет доступа", c.env, c.f));
     const [ns, action, id] = (cb.data ?? "").split(":");
     if (ns !== "src" || !id) return void (await answerCallback(cb.id, undefined, c.env, c.f));
@@ -130,10 +136,15 @@ export async function handleUpdate(u: Update, c: Ctx): Promise<void> {
   // Admin commands work for the admin in a private chat only (a group would show the answer to everybody).
   // Everything else is a public query: /events, /tomorrow, /weekend, free text, mentions.
   const adminHere = isAdmin(c.env, m.from?.id) && (m.chat.type ?? "private") === "private" && !m.from?.is_bot;
+  // Guided flows for everybody (private chat): /suggest, /myevents, and the text steps of an open /suggest form.
+  if (cmd === "/suggest" || cmd === "/myevents") return handleSuggestCommand(cmd.slice(1) as "suggest" | "myevents", m as Parameters<typeof handleSuggestCommand>[1], c);
+  if (adminHere && (await handleAdminText(m as Parameters<typeof handleAdminText>[0], c))) return; // reject reason / edit of a user event
+  if (!text.startsWith("/") && (await handleSuggestText(m as Parameters<typeof handleSuggestText>[0], c))) return;
   const dlg0 = adminHere && !text.startsWith("/") ? await getState<Dialog>(c.db, `dialog:${chat}`) : null;
-  if (!adminHere || !(["/sources", "/preview", "/addevent", "/cancel"].includes(cmd) || dlg0)) {
+  if (!adminHere || !((ADMIN_COMMANDS_HANDLED as readonly string[]).includes(cmd) || dlg0)) {
     return handlePublic(u as Parameters<typeof handlePublic>[0], c);
   }
+  if ((USER_ADMIN_COMMANDS as readonly string[]).includes(cmd)) return handleUserAdminCommand(cmd, text, chat, c);
   if (cmd === "/sources") return void (await sendMessage(chat, await sourcesText(c.db), undefined, c.env, c.f));
   if (cmd === "/preview") {
     const out = await runDigest(c.db, "parma", { mode: "preview", env: c.env, fetchImpl: c.f, now: c.now });

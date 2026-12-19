@@ -1,0 +1,19 @@
+// The activity types of the app (same seven as src/lib/data.ts and the activity_type enum) -> the event category used by
+// digest, bot queries and the app. The submission forms (bot /suggest, Mini App) offer exactly these types.
+import type { Category } from "./types.ts";
+
+export type ActivityId = "theater" | "walk" | "cinema" | "cafe" | "sport" | "board_games" | "club";
+
+export const SUBMIT_TYPES: { id: ActivityId; label: string; category: Category }[] = [
+  { id: "cafe", label: "Кафе", category: "other" },
+  { id: "theater", label: "Театр и музеи", category: "theater" },
+  { id: "walk", label: "Прогулка", category: "other" },
+  { id: "cinema", label: "Кино", category: "cinema" },
+  { id: "board_games", label: "Настолки", category: "other" },
+  { id: "sport", label: "Спорт", category: "sport" },
+  { id: "club", label: "Клуб", category: "club" },
+];
+
+export const isActivityId = (v: unknown): v is ActivityId => SUBMIT_TYPES.some((t) => t.id === v);
+export const categoryForActivity = (id: ActivityId): Category => SUBMIT_TYPES.find((t) => t.id === id)!.category;
+export const activityLabelOf = (id: ActivityId): string => SUBMIT_TYPES.find((t) => t.id === id)!.label;

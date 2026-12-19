@@ -15,12 +15,15 @@ export type DigestEvent = {
   priceFrom: number | null;
   priceTo: number | null;
   url: string | null;
+  byUsers?: boolean; // suggested by a user (shown with a mark)
 };
 
 export const CITY_PREPOSITIONAL: Record<City, string> = { parma: "Парме", milano: "Милане", bologna: "Болонье" };
 export const CITY_NOMINATIVE: Record<City, string> = { parma: "Парма", milano: "Милан", bologna: "Болонья" };
 export const EMOJI: Record<Category, string> = { theater: "🎭", music: "🎶", cinema: "🎬", exhibition: "🎨", market: "🎄", sport: "⚽", club: "🪩", family: "👨‍👩‍👧", other: "📍" };
 export const MAX_LINES = 8;
+export const BY_USERS = "👥 от участников";
+const mark = (e: DigestEvent) => (e.byUsers ? ` · ${BY_USERS}` : "");
 export const TG_LIMIT = 4096;
 
 export const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -45,11 +48,11 @@ export const isLineEvent = (e: DigestEvent) => !e.allDay && !isMultiDay(e);
 const link = (e: DigestEvent) => (e.url && /^https?:\/\//.test(e.url) ? `<a href="${escAttr(e.url)}">${esc(e.title)}</a>` : esc(e.title));
 
 export function eventLine(e: DigestEvent): string {
-  return `${EMOJI[e.category]} ${romeTime(e.startAt)} · ${link(e)} — ${esc(e.placeName)} · ${priceLabel(e)}`;
+  return `${EMOJI[e.category]} ${romeTime(e.startAt)} · ${link(e)} — ${esc(e.placeName)} · ${priceLabel(e)}${mark(e)}`;
 }
 const moreItem = (e: DigestEvent) => {
   const until = isMultiDay(e) && e.endAt ? ` (до ${dayMonth(e.endAt)})` : "";
-  return `${link(e)}${until}`;
+  return `${link(e)}${until}${e.byUsers ? " 👥" : ""}`;
 };
 
 export function header(city: City, day: Date): string {
@@ -77,7 +80,7 @@ function weekendBlock(all: DigestEvent[], today: Date): string[] {
   return [
     "",
     "<b>На выходных</b>",
-    ...picks.map((e) => `${EMOJI[e.category]} ${weekdayShort(e.startAt)} ${e.allDay ? "" : romeTime(e.startAt) + " "}· ${link(e)} — ${esc(e.placeName)}`),
+    ...picks.map((e) => `${EMOJI[e.category]} ${weekdayShort(e.startAt)} ${e.allDay ? "" : romeTime(e.startAt) + " "}· ${link(e)} — ${esc(e.placeName)}${mark(e)}`),
   ];
 }
 

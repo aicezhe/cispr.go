@@ -13,6 +13,10 @@ export default function My() {
   return (
     <div className="pb-28">
       <h1 className="px-5 pb-4 pt-5 font-serif text-3xl">Мои встречи</h1>
+      <div className="flex gap-2 px-5 pb-4">
+        <Button variant="ghost" href="/suggest">Предложить событие</Button>
+        <Button variant="ghost" href="/my/events">Мои события</Button>
+      </div>
       {mine === null ? (
         <CardSkeleton count={2} />
       ) : mine.length === 0 ? (
