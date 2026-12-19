@@ -15,6 +15,13 @@ export type DigestEvent = {
   priceFrom: number | null;
   priceTo: number | null;
   priceReduced?: number | null;
+  priceWeekend?: number | null;
+  priceNote?: string | null;
+  permanent?: boolean;
+  venueId?: string | null;
+  venueName?: string | null; // go.venues.name
+  venueAddress?: string | null; // go.venues.address (or the hand-typed override)
+  venueKind?: string | null; // go.venues.type
   url: string | null;
   byUsers?: boolean; // suggested by a user (shown with a mark)
   description?: string | null; // short summary (≤200 chars): shown in exhibition blocks
@@ -32,15 +39,15 @@ export const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;")
 const escAttr = (s: string) => esc(s).replace(/"/g, "&quot;");
 
 const money = (n: number) => "€" + (Number.isInteger(n) ? String(n) : n.toFixed(2).replace(".", ","));
-export function priceLabel(e: Pick<DigestEvent, "priceType" | "priceFrom" | "priceTo"> & { priceReduced?: number | null }): string {
+export function priceLabel(e: Pick<DigestEvent, "priceType" | "priceFrom" | "priceTo"> & { priceReduced?: number | null; priceWeekend?: number | null }): string {
   if (e.priceType === "free") return "бесплатно";
   if (e.priceType === "paid") {
-    // from = to: exact price (plus the reduced one if the source gave it). "от" only for an open end ("da 10 euro", to = null).
+    // from = to: exact (weekday) price, plus the reduced and the weekend one if the source gave them. "от" only for an open end ("da 10 euro", to = null).
     // A plain range is shown as a range, never collapsed into its lower end.
     if (e.priceFrom !== null) {
       if (e.priceTo === null) return `от ${money(e.priceFrom)}`;
       if (e.priceTo !== e.priceFrom) return `${money(e.priceFrom)}–${money(e.priceTo).slice(1)}`;
-      return e.priceReduced != null ? `${money(e.priceFrom)}, ред. ${money(e.priceReduced)}` : money(e.priceFrom);
+      return [money(e.priceFrom), e.priceReduced != null ? `ред. ${money(e.priceReduced)}` : "", e.priceWeekend != null ? `в выходные ${money(e.priceWeekend)}` : ""].filter(Boolean).join(", ");
     }
     if (e.priceTo !== null) return money(e.priceTo);
   }
@@ -67,21 +74,60 @@ export function header(city: City, day: Date): string {
 }
 
 // Same-day = one occasion on one day. Multi-day events and exhibitions are "ongoing" and do not count towards the digest minimum.
-export const isOngoing = (e: DigestEvent) => e.category === "exhibition" || isMultiDay(e);
+export const isOngoing = (e: DigestEvent) => e.category === "exhibition" || isPermanent(e) || isMultiDay(e);
 export const isSameDay = (e: DigestEvent) => !isOngoing(e);
 
 const MAX_DESC = 200;
 const cut = (t: string) => (t.length <= MAX_DESC ? t : t.slice(0, MAX_DESC - 1).trimEnd() + "…");
 
-// One exhibition: place, "title · до {date year} · price", description, link. Unknown price or end date: that segment is left out.
-export function exhibitionBlock(e: DigestEvent): string[] {
-  const parts = [`<b>${esc(e.title)}</b>`];
-  if (e.endAt) parts.push(`до ${dayMonthYear(e.endAt)}`);
-  if (e.priceType === "free" || (e.priceType === "paid" && (e.priceFrom !== null || e.priceTo !== null))) parts.push(esc(priceLabel(e)));
-  const out = [...(e.placeName.trim() ? [`📍 ${esc(e.placeName)}`] : []), parts.join(" · ")];
+// ---- exhibition cards (shared by the digest, /events results and the weekend/week answers)
+//   📍 venue · address            (once per venue; "📍 место уточняется" when the venue is unknown)
+//   <b>title</b>
+//   Временная выставка · до 31 января 2027 | Постоянная экспозиция | Выставка · дата окончания не указана
+//   Цена: …                       (omitted when the price is unknown)
+//   description                   (omitted when empty)
+//   🔗 Подробнее                  (omitted without a url)
+export const UNKNOWN_VENUE = "📍 место уточняется";
+export const isPermanent = (e: DigestEvent) => e.permanent === true || e.venueKind === "permanent_place"; // never guessed: only the flag or the venue kind
+const venueName = (e: DigestEvent) => e.venueName?.trim() || e.placeName.trim() || null;
+const venueGroupKey = (e: DigestEvent) => (e.venueId ? `v:${e.venueId}` : venueName(e) ? `p:${venueName(e)!.toLowerCase()}` : "?");
+
+export function venueHead(e: DigestEvent): string {
+  const name = venueName(e);
+  if (!name) return UNKNOWN_VENUE;
+  const addr = e.venueAddress?.trim();
+  return `📍 ${esc(name)}${addr ? ` · ${esc(addr)}` : ""}`;
+}
+export function exhibitionKind(e: DigestEvent): string {
+  if (isPermanent(e)) return "Постоянная экспозиция";
+  return e.endAt ? `Временная выставка · до ${dayMonthYear(e.endAt)}` : "Выставка · дата окончания не указана";
+}
+export function priceLine(e: DigestEvent): string | null {
+  const note = e.priceNote?.trim() ? ` (${esc(e.priceNote.trim())})` : "";
+  if (e.priceType === "free") return `Цена: бесплатно${note}`;
+  if (e.priceType === "paid" && (e.priceFrom !== null || e.priceTo !== null)) return `Цена: ${esc(priceLabel(e))}${note}`;
+  return note ? `Цена:${note}` : null;
+}
+/** One exhibition without the 📍 line. */
+export function exhibitionBody(e: DigestEvent): string[] {
+  const out = [`<b>${esc(e.title)}</b>`, exhibitionKind(e)];
+  const price = priceLine(e);
+  if (price) out.push(price);
   if (e.description?.trim()) out.push(esc(cut(e.description.trim())));
   if (e.url && /^https?:\/\//.test(e.url)) out.push(`🔗 <a href="${escAttr(e.url)}">Подробнее</a>`);
   return out;
+}
+/** A single card with its 📍 line. */
+export const exhibitionBlock = (e: DigestEvent): string[] => [venueHead(e), ...exhibitionBody(e)];
+
+/** Cards grouped by venue (sorted by venue name, unknown venues last): one unit per venue, a blank line between that venue's cards. */
+export function exhibitionUnits(list: DigestEvent[]): string[] {
+  const groups = new Map<string, DigestEvent[]>();
+  for (const e of [...list].sort((a, b) => (venueName(a) ?? "\uffff").localeCompare(venueName(b) ?? "\uffff") || a.title.localeCompare(b.title))) {
+    const k = venueGroupKey(e);
+    groups.set(k, [...(groups.get(k) ?? []), e]);
+  }
+  return [...groups.values()].map((g) => [venueHead({ ...g[0], venueAddress: g.find((x) => x.venueAddress?.trim())?.venueAddress ?? null }), ...g.map((e) => exhibitionBody(e).join("\n")).flatMap((c, i) => (i ? ["", c] : [c]))].join("\n"));
 }
 
 export type Digest = { messages: string[]; topEventId: string | null; lines: number; more: number };
@@ -90,7 +136,7 @@ export type Digest = { messages: string[]; topEventId: string | null; lines: num
 export function eventsForDay(all: DigestEvent[], day: Date): DigestEvent[] {
   const a = startOfRomeDay(day).getTime();
   const b = endOfRomeDay(day).getTime();
-  return all.filter((e) => e.startAt.getTime() <= b && (e.endAt ?? e.startAt).getTime() >= a);
+  return all.filter((e) => e.startAt.getTime() <= b && (isPermanent(e) || (e.endAt ?? e.startAt).getTime() >= a));
 }
 
 function weekendBlock(all: DigestEvent[], today: Date): string[] {
@@ -151,13 +197,28 @@ export function dayBlock(events: DigestEvent[], day: Date, seen?: Set<string>): 
   for (const e of exhibitions) seen?.add(e.id);
   const lines = shown.map(eventLine);
   if (rest.length) lines.push(...(shown.length ? [""] : []), `Ещё: ${rest.map(moreItem).join(", ")}`);
-  for (const e of exhibitions) lines.push(...(lines.length ? [""] : []), ...exhibitionBlock(e));
   return { lines, shown, rest: [...rest, ...exhibitions], exhibitions, count: list.length };
+}
+
+/** At most `max` exhibitions as cards (venue order), the others as «Ещё: names». */
+export function exhibitionUnitsCapped(list: DigestEvent[], max: number): string[] {
+  const ordered = [...list].sort((a, b) => (venueName(a) ?? "\uffff").localeCompare(venueName(b) ?? "\uffff") || a.title.localeCompare(b.title));
+  const shown = ordered.slice(0, max);
+  const units = exhibitionUnits(shown).flatMap((u, i, all) => (i < all.length - 1 ? [u, ""] : [u]));
+  const rest = ordered.slice(max);
+  return rest.length ? [...units, "", `Ещё: ${rest.map((e) => esc(e.title)).join(", ")}`] : units;
 }
 
 export function buildDigest(city: City, today: Date, events: DigestEvent[]): Digest {
   const block = dayBlock(events, today);
-  const lines = [header(city, today), "", ...block.lines, ...weekendBlock(events, today)];
+  const lines = [header(city, today), "", ...block.lines];
+  if (block.exhibitions.length) {
+    // the digest keeps 8 cards, the rest is named in one line
+    const sorted = [...block.exhibitions];
+    const cards = exhibitionUnitsCapped(sorted, MAX_LINES);
+    lines.push(...(block.lines.length ? [""] : []), ...cards);
+  }
+  lines.push(...weekendBlock(events, today));
   const top = block.shown[0] ?? block.rest[0] ?? null;
   return { messages: splitLines(lines), topEventId: top?.id ?? null, lines: block.shown.length, more: block.rest.length };
 }

@@ -40,6 +40,7 @@ export type NormEvent = {
   priceFrom: number | null;
   priceTo: number | null;
   priceReduced?: number | null; // "ridotto": a separate reduced price; from = to = the full price
+  priceWeekend?: number | null; // "в выходные": weekend/holiday price; from = to = the weekday price
   url: string | null;
   descriptionShort: string | null;
   sourceUrl: string;

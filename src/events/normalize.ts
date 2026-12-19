@@ -98,6 +98,7 @@ export function normalizeItem(item: RawItem, src: SourceCtx, win: Window, now = 
       priceFrom: price.from,
       priceTo: price.to,
       priceReduced: price.reduced ?? null,
+      priceWeekend: price.weekend ?? null,
       url,
       descriptionShort: desc ? (desc.length > 200 ? desc.slice(0, 197).trimEnd() + "…" : desc) : null,
       sourceUrl: item.sourceUrl,

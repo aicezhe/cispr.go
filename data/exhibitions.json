@@ -1,5 +1,5 @@
 {
-  "_comment": "Hand-entered exhibitions (seeded by `npm run events:seed`). Optional `description` (≤200 chars, no HTML) and `price` (text such as 'intero € 8; ridotto € 5') win over anything the model writes. Only put facts you have checked.",
+  "_comment": "Hand-entered exhibitions (seeded by `npm run events:seed`). Optional fields, all hand-checked, none invented: description (≤200 chars, no HTML); price_text (\"intero € 8; ridotto € 5\", \"feriale € 13; festivo € 15\", \"ingresso libero\") or price_full / price_reduced / price_weekend (numbers); price_note; permanent (true = permanent exposition, end may be omitted); address (override of the venue address); official_url (https). A missing field stays empty and is listed by /missing.",
   "city": "parma",
   "exhibitions": [
     {
@@ -46,7 +46,7 @@
       "end": "2027-01-31",
       "verified": true,
       "evidence": "apeparmamuseo.it/mostre/amor-loci: 'Dal 22 ottobre 2026 al 31 gennaio 2027'",
-      "price": "intero € 8; ridotto € 5"
+      "price_text": "intero € 8; ridotto € 5"
     },
     {
       "title": "Asmat: Scultura custode dell'anima",

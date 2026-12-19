@@ -2,7 +2,7 @@
 import type { Queryable } from "./db.ts";
 import { hostOf } from "./normalize.ts";
 import { parsePrice } from "./price.ts";
-import { MANUAL_EXHIBITIONS, SEED_SOURCE_NAME } from "./sources.ts";
+import { MANUAL_EXHIBITIONS, SEED_SOURCE_NAME, type SeedExhibition } from "./sources.ts";
 import { fingerprint } from "./text.ts";
 import { endOfRomeDay, parseDay, startOfRomeDay } from "./time.ts";
 import type { City } from "./types.ts";
@@ -44,7 +44,14 @@ export function validateSeedExhibitions(list: typeof MANUAL_EXHIBITIONS = MANUAL
   const errs: string[] = [];
   for (const x of list) {
     if (x.description !== undefined && (!x.description.trim() || x.description.length > 200 || /[<>]/.test(x.description))) errs.push(`${x.title}: description must be 1-200 chars without HTML`);
-    if (x.price !== undefined && parsePrice(x.price).type === "unknown") errs.push(`${x.title}: price «${x.price}» is not understood`);
+    for (const t of [x.price, x.price_text]) if (t !== undefined && parsePrice(t).type === "unknown") errs.push(`${x.title}: price «${t}» is not understood`);
+    for (const k of ["price_full", "price_reduced", "price_weekend"] as const) if (x[k] !== undefined && !(typeof x[k] === "number" && x[k]! > 0)) errs.push(`${x.title}: ${k} must be a positive number`);
+    if ((x.price_reduced !== undefined || x.price_weekend !== undefined) && x.price_full === undefined && !x.price_text && !x.price) errs.push(`${x.title}: price_reduced/price_weekend need price_full or price_text`);
+    if (x.price_note !== undefined && (!x.price_note.trim() || x.price_note.length > 120 || /[<>]/.test(x.price_note))) errs.push(`${x.title}: price_note must be 1-120 chars without HTML`);
+    if (x.permanent !== undefined && typeof x.permanent !== "boolean") errs.push(`${x.title}: permanent must be true or false`);
+    if (!x.end && x.permanent !== true) errs.push(`${x.title}: end date is required unless permanent is true`);
+    if (x.address !== undefined && (!x.address.trim() || x.address.length > 200 || /[<>]/.test(x.address))) errs.push(`${x.title}: address must be 1-200 chars without HTML`);
+    if (x.official_url !== undefined && !/^https:\/\/[^\s<>"]+$/.test(x.official_url)) errs.push(`${x.title}: official_url must be an https link`);
   }
   return errs;
 }
@@ -93,9 +100,9 @@ export async function seedVenues(q: Queryable, f: VenueFile): Promise<{ venues: 
   const badSeed = validateSeedExhibitions();
   if (badSeed.length) throw new Error("data/exhibitions.json: " + badSeed.join("; "));
   for (const x of MANUAL_EXHIBITIONS) {
-    const pr = x.price ? parsePrice(x.price) : null;
+    const pr = handPrice(x);
     const start = startOfRomeDay(parseDay(x.start));
-    const end = endOfRomeDay(parseDay(x.end));
+    const end = x.end ? endOfRomeDay(parseDay(x.end)) : null;
     const fp = fingerprint(x.title, x.place, start);
     const venueId = x.venue ? (ids.get(x.venue) ?? null) : null;
     const old = await q.query("SELECT id FROM events WHERE city = $1 AND category = 'exhibition' AND lower(title) = lower($2) ORDER BY created_at LIMIT 1", [f.city, x.title]);
@@ -104,7 +111,7 @@ export async function seedVenues(q: Queryable, f: VenueFile): Promise<{ venues: 
         `UPDATE events SET start_at = $2, end_at = $3, place_name = $4, fingerprint = $5, venue_id = $6, added_by = 'seed', all_day = true, updated_at = now() WHERE id = $1`,
         [old.rows[0].id, start, end, x.place, fp, venueId],
       );
-      await applyHandData(q, old.rows[0].id, x.description, pr);
+      await applyHandData(q, old.rows[0].id, x, pr);
       updated++;
     } else {
       const r = await q.query(
@@ -114,7 +121,7 @@ export async function seedVenues(q: Queryable, f: VenueFile): Promise<{ venues: 
       );
       if (r.rows[0]) {
         inserted++;
-        await applyHandData(q, r.rows[0].id, x.description, pr);
+        await applyHandData(q, r.rows[0].id, x, pr);
         await q.query("INSERT INTO event_source_links (event_id, source_id, source_url) VALUES ($1,$2,'seed') ON CONFLICT DO NOTHING", [r.rows[0].id, seedSrc]);
       }
     }
@@ -122,13 +129,27 @@ export async function seedVenues(q: Queryable, f: VenueFile): Promise<{ venues: 
   return { venues: f.venues.length, sources, exhibitions: inserted, updated };
 }
 
-// Hand-entered description and price from data/exhibitions.json win over the model and over source values.
-async function applyHandData(q: Queryable, id: string, description: string | undefined, pr: ReturnType<typeof parsePrice> | null) {
-  if (description) {
+/** The hand-typed price of a seed exhibition: explicit numbers win over the parsed text. Null = nothing given. */
+export function handPrice(x: SeedExhibition): ReturnType<typeof parsePrice> | null {
+  const text = x.price_text ?? x.price;
+  const parsed = text ? parsePrice(text) : null;
+  if (x.price_full !== undefined) return { type: "paid", from: x.price_full, to: x.price_full, reduced: x.price_reduced ?? parsed?.reduced ?? null, weekend: x.price_weekend ?? parsed?.weekend ?? null };
+  return parsed;
+}
+
+// Hand-entered facts from data/exhibitions.json win over the model and over source values. A field the file does not have is left alone.
+async function applyHandData(q: Queryable, id: string, x: SeedExhibition, pr: ReturnType<typeof parsePrice> | null) {
+  if (x.description) {
     await q.query(
       "UPDATE events SET description_short = $2, description_by = 'manual', description_evidence = NULL, description_generated_at = now() WHERE id = $1",
-      [id, description.trim()],
+      [id, x.description.trim()],
     );
   }
-  if (pr && pr.type !== "unknown") await q.query("UPDATE events SET price_type = $2, price_from = $3, price_to = $4, price_reduced = $5 WHERE id = $1", [id, pr.type, pr.from, pr.to, pr.reduced ?? null]);
+  if (pr && pr.type !== "unknown") {
+    await q.query("UPDATE events SET price_type = $2, price_from = $3, price_to = $4, price_reduced = $5, price_weekend = $6 WHERE id = $1", [id, pr.type, pr.from, pr.to, pr.reduced ?? null, pr.weekend ?? null]);
+  }
+  if (x.price_note) await q.query("UPDATE events SET price_note = $2 WHERE id = $1", [id, x.price_note.trim()]);
+  await q.query("UPDATE events SET permanent = $2 WHERE id = $1", [id, x.permanent === true]);
+  if (x.address) await q.query("UPDATE events SET address_override = $2 WHERE id = $1", [id, x.address.trim()]);
+  if (x.official_url) await q.query("UPDATE events SET url = $2 WHERE id = $1", [id, x.official_url]);
 }

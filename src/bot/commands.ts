@@ -35,6 +35,9 @@ export const COMMANDS: CommandDef[] = [
   { name: "cancel", description: "Отменить диалог (админ)", kind: "admin" },
   { name: "describe", description: "Описание события вручную: /describe id текст", kind: "admin_hidden" },
   { name: "redescribe", description: "Пересоздать описание моделью: /redescribe id", kind: "admin_hidden" },
+  { name: "missing", description: "Чего не хватает у выставок и событий", kind: "admin_hidden" },
+  { name: "setprice", description: "Цена события: /setprice id текст", kind: "admin_hidden" },
+  { name: "setvenue", description: "Площадка события: /setvenue id название", kind: "admin_hidden" },
   { name: "describe_info", description: "Откуда описание: /describe_info id", kind: "admin_hidden" },
 ];
 

@@ -1,7 +1,7 @@
 // Price text -> structured price. A price is never invented: if the text does not say, the answer is "unknown".
 import type { PriceType } from "./types.ts";
 
-export type Price = { type: PriceType; from: number | null; to: number | null; reduced?: number | null };
+export type Price = { type: PriceType; from: number | null; to: number | null; reduced?: number | null; weekend?: number | null };
 const UNKNOWN: Price = { type: "unknown", from: null, to: null };
 
 const NUM = "(\\d{1,4}(?:[.,]\\d{1,2})?)";
@@ -13,13 +13,21 @@ const toNum = (s: string) => Number(s.replace(",", "."));
 
 export function parsePrice(text: string | null | undefined): Price {
   if (!text) return UNKNOWN;
+  // "feriale € 13; festivo € 15" / "€13, sabato e domenica €15": the weekend price is kept apart too
+  const wk = text.match(new RegExp(`(?:festiv\\p{L}*|prefestiv\\p{L}*|weekend|sabato\\s+e\\s+domenica|sab\\.?\\s*e\\s*dom\\.?)\\s*:?\\s*(?:(?:€|eur(?:o)?)\\s*)?${NUM}`, "iu"));
+  if (wk) {
+    const weekend = toNum(wk[1]);
+    const rest = text.replace(wk[0], " ").replace(/feriali?|infrasettimanal\p{L}*/giu, " ");
+    const base = parsePrice(rest);
+    if (base.type === "paid" && base.from !== null && base.from > 0 && weekend > 0) return { ...base, to: base.to === null ? null : base.from, weekend };
+  }
   // "intero € 8; ridotto € 5": a labelled reduced price is kept apart from the full one, never folded into a range
   const red = text.match(new RegExp(`(?:ridott[oa]|rid\\.|reduced|concession)\\s*:?\\s*(?:(?:€|eur(?:o)?)\\s*)?${NUM}`, "i")) ?? text.match(new RegExp(`${NUM}\\s*(?:€|eur(?:o)?)?\\s*(?:ridott[oa]|reduced)`, "i"));
   if (red) {
     const reduced = toNum(red[1]);
     const rest = text.replace(red[0], " ");
     const full = parsePrice(rest);
-    if (full.type === "paid" && full.from !== null && full.from > 0 && reduced > 0) return { type: "paid", from: full.from, to: full.to === null ? null : full.from, reduced };
+    if (full.type === "paid" && full.from !== null && full.from > 0 && reduced > 0) return { ...full, type: "paid", from: full.from, to: full.to === null ? null : full.from, reduced };
   }
   const nums: number[] = [];
   for (const re of [BEFORE, AFTER]) for (const m of text.matchAll(re)) nums.push(toNum(m[1]));

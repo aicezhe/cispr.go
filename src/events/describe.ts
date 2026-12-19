@@ -108,6 +108,9 @@ export async function callDescriptionModel(env: Env, source: string, f: typeof f
 }
 
 // ---- one event
+// The page an event is described from: its own link, and for an exhibition without one, the venue's exhibitions page
+// (the model only sees it if the exhibition's title is on that page).
+export const PAGE_URL = "COALESCE(NULLIF(e.url, ''), CASE WHEN e.category = 'exhibition' THEN v.exhibitions_url END)";
 export type Candidate = { id: string; title: string; url: string; city: City; primary_source_id: string | null; description_short: string | null; description_by: string | null; description_source_hash: string | null };
 export type CallLog = { id: string; title: string; model: string; input: number; output: number; costUsd: number; result: "written" | "rejected" | "error"; reason?: string };
 export type OneResult = { status: "written" | "rejected" | "skipped" | "error"; reason?: string; call?: CallLog; summary?: string };
@@ -182,8 +185,8 @@ export async function describePass(db: Db, o: PassOptions = {}): Promise<Describ
   const rep: DescribeReport = { model: descriptionModel(env), promptVersion: PROMPT_VERSION, calls: 0, inputTokens: 0, outputTokens: 0, costUsd: 0, written: 0, rejected: 0, skipped: 0, errors: 0, capped: false, details: [], notes: [] };
   const rows = (
     await db.query(
-      `SELECT e.id, e.title, e.url, e.city, e.primary_source_id, e.description_short, e.description_by, e.description_source_hash FROM events e
-       WHERE e.status IN ('ok', 'needs_review') AND (e.description_short IS NULL OR e.description_short = '') AND e.url IS NOT NULL
+      `SELECT e.id, e.title, ${PAGE_URL} AS url, e.city, e.primary_source_id, e.description_short, e.description_by, e.description_source_hash FROM events e LEFT JOIN venues v ON v.id = e.venue_id
+       WHERE e.status IN ('ok', 'needs_review') AND (e.description_short IS NULL OR e.description_short = '') AND ${PAGE_URL} IS NOT NULL
          AND e.submitted_by_telegram_id IS NULL                       -- never fetch links typed in by users
          AND (e.description_by IS NULL OR e.description_by NOT IN ('manual', 'user'))
          AND COALESCE(e.end_at, e.start_at) >= $1
@@ -285,7 +288,7 @@ export async function describeInfo(q: Queryable, id: string) {
 /** Re-run the model for one event now, ignoring the unchanged-hash rule. Never touches manual/user descriptions. */
 export async function redescribe(db: Db, id: string, ctx: Omit<DescribeCtx, "force"> & { fetcher?: Fetcher }): Promise<OneResult> {
   const r = await db.query(
-    "SELECT id, title, url, city, primary_source_id, description_short, description_by, description_source_hash FROM events WHERE id = $1",
+    `SELECT e.id, e.title, ${PAGE_URL} AS url, e.city, e.primary_source_id, e.description_short, e.description_by, e.description_source_hash FROM events e LEFT JOIN venues v ON v.id = e.venue_id WHERE e.id = $1`,
     [id],
   );
   const c = r.rows[0] as Candidate | undefined;
