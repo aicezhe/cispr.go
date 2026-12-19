@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { motion, prefersReducedMotion } from "@/lib/motion";
+import { useGoBack } from "@/lib/useBack";
 import { Icon, IconName } from "./Icon";
 
 // Small shared building blocks. Kept in one file because each is tiny.
@@ -52,12 +52,12 @@ export function AvatarStack({ people, extra = 0, max = 4, size = 28 }: { people:
 }
 
 export function Header({ title, back = true, right, onBack }: { title?: string; back?: boolean; right?: React.ReactNode; onBack?: () => void }) {
-  const router = useRouter();
+  const goBack = useGoBack();
   return (
     <header className="sticky top-0 z-10 flex h-14 items-center gap-2 bg-page px-4">
       {back ? (
         <button
-          onClick={onBack ?? (() => router.back())}
+          onClick={onBack ?? goBack}
           aria-label="Назад"
           className="-ml-1 flex h-10 w-10 items-center justify-center rounded-full text-navy active:bg-navy/5"
         >
@@ -72,13 +72,62 @@ export function Header({ title, back = true, right, onBack }: { title?: string; 
   );
 }
 
+// Big selectable row used by wizards (type, options).
+export function Option({ selected, onClick, title, hint, icon }: { selected: boolean; onClick: () => void; title: string; hint?: string; icon?: IconName }) {
+  return (
+    <button
+      onClick={onClick}
+      className={`press flex w-full items-center gap-4 rounded-3xl border p-5 text-left ${selected ? "border-navy bg-cream" : "border-line bg-cream/60"}`}
+    >
+      {icon && (
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-gold/50 text-gold">
+          <Icon name={icon} size={22} />
+        </span>
+      )}
+      <span className="flex-1">
+        <span className="block font-serif text-lg">{title}</span>
+        {hint && <span className="block text-xs text-muted">{hint}</span>}
+      </span>
+      <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border transition ${selected ? "border-navy bg-navy text-cream" : "border-line"}`}>
+        {selected && <Icon name="check" size={14} className="draw" />}
+      </span>
+    </button>
+  );
+}
+
+// Thin progress bars: one per step, the fill grows with scaleX (transform only).
+export function WizardProgress({ steps, step }: { steps: number; step: number }) {
+  return (
+    <div className="flex gap-2 px-5">
+      {Array.from({ length: steps }).map((_, i) => (
+        <span key={i} className="h-[2px] flex-1 overflow-hidden rounded-full bg-line">
+          <span className="progress-fill block h-full w-full bg-gold" style={{ transform: `scaleX(${i <= step ? 1 : 0})` }} />
+        </span>
+      ))}
+    </div>
+  );
+}
+
+// Filter chip.
+export function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      onClick={onClick}
+      aria-pressed={active}
+      className={`press shrink-0 rounded-full border px-4 py-2 text-sm transition-colors ${active ? "border-navy bg-navy text-cream" : "border-line bg-cream text-navy"}`}
+    >
+      {children}
+    </button>
+  );
+}
+
 export function Pill({ children, tone = "line" }: { children: React.ReactNode; tone?: "line" | "gold" | "navy" }) {
   const cls = {
     line: "border-line text-muted",
     gold: "border-gold/60 text-gold",
     navy: "border-navy bg-navy text-cream",
   }[tone];
-  return <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] tracking-wide ${cls}`}>{children}</span>;
+  return <span className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] tracking-wide ${cls}`}>{children}</span>;
 }
 
 export function Button({

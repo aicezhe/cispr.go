@@ -1,9 +1,8 @@
 // Shared (client + server) types and pure helpers. No data lives here any more:
 // places and meetups come from the database through /api.
-import { formatWhen, matchesSlot } from "./time";
+import { formatWhen } from "./time";
 
 export type ActivityId = "theater" | "walk" | "cinema" | "cafe" | "sport" | "board_games" | "club";
-export type SlotId = "any" | "today" | "tomorrow" | "weekend";
 
 // The same seven values as the activity_type enum in the database.
 export const ACTIVITIES: { id: ActivityId; label: string; hint: string }[] = [
@@ -14,13 +13,6 @@ export const ACTIVITIES: { id: ActivityId; label: string; hint: string }[] = [
   { id: "board_games", label: "Настолки", hint: "Партия-другая" },
   { id: "sport", label: "Спорт", hint: "Движение в компании" },
   { id: "club", label: "Клуб", hint: "Музыка и танцы" },
-];
-
-export const SLOTS: { id: SlotId; label: string }[] = [
-  { id: "today", label: "Сегодня" },
-  { id: "tomorrow", label: "Завтра" },
-  { id: "weekend", label: "На выходных" },
-  { id: "any", label: "Когда угодно" },
 ];
 
 export const activityLabel = (id: ActivityId) => ACTIVITIES.find((a) => a.id === id)!.label;
@@ -61,6 +53,7 @@ export type Meetup = {
   maxPeople: number;
   status: MeetupStatus;
   creatorId: string;
+  creator: Person;
   place: Place;
   participants: Person[];
   invitesCount: number; // friends brought along by participants (reserve seats)
@@ -82,41 +75,15 @@ export const plural = (n: number, one: string, few: string, many: string) => {
 export const peopleLabel = (n: number) => `${n} ${plural(n, "человек", "человека", "человек")}`;
 export const seatsLabel = (n: number) => `${n} ${plural(n, "место", "места", "мест")}`;
 
-// ---- Search wizard -----------------------------------------------------------
+// ---- Meetup state helpers -------------------------------------------------------
 
-export type Company = "solo" | "group";
+// Upcoming = still going to happen. Everything else (past, cancelled) is history.
+export const isUpcoming = (m: Meetup) => (m.status === "open" || m.status === "full") && new Date(m.scheduledAt).getTime() > Date.now();
 
-export type Criteria = {
-  activity: ActivityId | null;
-  company: Company; // alone, or already planning with someone
-  companions: string[]; // Telegram usernames (without @) of people already in your party
-  people: number | null; // desired group size including you; null = any
-  slot: SlotId;
-  venue: string; // "any" | a place id | "custom"
-  customPlace: string; // free text, used when venue === "custom"
-};
-
-export const EMPTY_CRITERIA: Criteria = {
-  activity: null, company: "solo", companions: [], people: 4, slot: "any", venue: "any", customPlace: "",
-};
-
-export const partySize = (c: Criteria) => 1 + (c.company === "group" ? c.companions.length : 0);
-
-export type Match = { meetup: Meetup; misses: string[] }; // misses = which wishes it does not satisfy
-
-// Ranks meetups by how many wishes they satisfy. Done on the client: a city has few open meetups.
-export function rank(meetups: Meetup[], c: Criteria): Match[] {
-  const party = partySize(c);
-  return meetups
-    .map((meetup) => {
-      const misses: string[] = [];
-      if (seatsFree(meetup) < party) misses.push("не хватит мест на вашу компанию");
-      if (c.people !== null && Math.abs(meetup.maxPeople - c.people) > 1) misses.push("другой размер группы");
-      if (!matchesSlot(meetup.scheduledAt, c.slot)) misses.push("другое время");
-      if (c.venue !== "any" && c.venue !== "custom" && meetup.place.id !== c.venue) misses.push("другое место");
-      return { meetup, misses };
-    })
-    .sort((a, b) => a.misses.length - b.misses.length || a.meetup.scheduledAt.localeCompare(b.meetup.scheduledAt));
+export function statusLabel(m: Meetup): string {
+  if (m.status === "cancelled") return "Отменена";
+  if (m.status === "done" || new Date(m.scheduledAt).getTime() <= Date.now()) return "Прошла";
+  return m.status === "full" ? "Группа собрана" : "Набор открыт";
 }
 
 export { formatWhen };

@@ -1,15 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Place, activityLabel, formatWhen, partySize, peopleLabel } from "@/lib/data";
+import { ACTIVITIES, ActivityId, Place, activityLabel, formatWhen, peopleLabel } from "@/lib/data";
 import { ApiError, api, useApi } from "@/lib/api";
 import { useStore } from "@/lib/store";
 import { defaultLocal, romeLocalToIso } from "@/lib/time";
 import { haptic } from "@/lib/telegram";
+import { useBackHandler } from "@/lib/useBack";
 import { Icon } from "@/components/Icon";
-import { Button, Header, Skeleton } from "@/components/ui";
+import { Button, Header, Option, Pill, Skeleton, WizardProgress } from "@/components/ui";
 
+const TITLES = ["Какая встреча?", "Детали встречи", "Всё верно?"];
 const inputCls = "w-full rounded-2xl border border-line bg-cream px-4 text-sm outline-none placeholder:text-muted focus:border-navy";
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
@@ -21,34 +23,81 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
-// Create a meetup. Place, group size and friends are pre-filled from the search wizard.
+function Stepper({ value, onChange, min, max }: { value: number; onChange: (n: number) => void; min: number; max: number }) {
+  return (
+    <div className="flex items-center justify-between rounded-2xl border border-line bg-cream px-4 py-2">
+      <span className="font-serif text-xl">{peopleLabel(value)}</span>
+      <span className="flex gap-3">
+        <button onClick={() => onChange(value - 1)} disabled={value <= min} aria-label="Меньше" className="press h-10 w-10 rounded-full border border-navy text-xl disabled:opacity-30">−</button>
+        <button onClick={() => onChange(value + 1)} disabled={value >= max} aria-label="Больше" className="press h-10 w-10 rounded-full border border-navy text-xl disabled:opacity-30">+</button>
+      </span>
+    </div>
+  );
+}
+
+// Create a meetup in three steps: type -> settings -> review and publish.
 export default function Create() {
   const router = useRouter();
-  const { criteria, refreshMine, showToast } = useStore();
-  const placesApi = useApi<Place[]>(criteria.activity ? `/api/places?type=${criteria.activity}` : null);
-
-  const party = partySize(criteria);
-  const friends = criteria.company === "group" ? criteria.companions : [];
-  const [placeId, setPlaceId] = useState(criteria.venue === "any" || criteria.venue === "custom" ? "" : criteria.venue);
-  const [custom, setCustom] = useState(criteria.venue === "custom");
-  const [customPlace, setCustomPlace] = useState(criteria.customPlace);
+  const { refreshMine, showToast } = useStore();
+  const [step, setStep] = useState(0);
+  const [dir, setDir] = useState<"fwd" | "back">("fwd");
+  const [activity, setActivity] = useState<ActivityId | null>(null);
+  const [placeId, setPlaceId] = useState("");
+  const [custom, setCustom] = useState(false);
+  const [customPlace, setCustomPlace] = useState("");
   const [when, setWhen] = useState(defaultLocal());
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [max, setMax] = useState(Math.max(2, party, criteria.people ?? 4));
+  const [min, setMin] = useState(2);
+  const [max, setMax] = useState(4);
+  const [openedAt] = useState(() => Date.now()); // "future" is judged against when the form was opened; the server checks again
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    if (!criteria.activity) router.replace("/");
-  }, [criteria.activity, router]);
-  if (!criteria.activity) return null;
-  const activity = criteria.activity;
+  const placesApi = useApi<Place[]>(activity ? `/api/places?type=${activity}` : null);
+  const places = placesApi.data ?? [];
 
   const iso = romeLocalToIso(when);
-  const ready = !!iso && (custom ? customPlace.trim().length > 1 : !!placeId);
+  const inFuture = !!iso && new Date(iso).getTime() > openedAt + 5 * 60_000;
+  const placeOk = custom ? customPlace.trim().length > 1 : !!placeId;
+  const canNext = (step === 0 && !!activity) || (step === 1 && placeOk && inFuture) || step === 2;
+  const last = step === TITLES.length - 1;
+
+  const goBackStep = useCallback(() => {
+    setDir("back");
+    setStep((s) => s - 1);
+  }, []);
+  // On step 2 and 3 the header arrow and Telegram's BackButton step back inside the wizard; on step 1 they leave it.
+  useBackHandler(step > 0 && !busy ? goBackStep : null);
+
+  const pickType = (id: ActivityId) => {
+    if (id !== activity) {
+      setActivity(id);
+      setPlaceId("");
+      setCustom(false);
+      setCustomPlace("");
+    }
+  };
+  const changeMin = (n: number) => {
+    setMin(n);
+    if (max < n) setMax(n);
+  };
+  const changeMax = (n: number) => {
+    setMax(n);
+    if (min > n) setMin(n);
+  };
+
+  const placeName = custom ? customPlace.trim() : (places.find((p) => p.id === placeId)?.name ?? "");
+
+  const next = () => {
+    if (!last) {
+      setDir("fwd");
+      setStep(step + 1);
+    } else void submit();
+  };
 
   const submit = async () => {
+    if (!activity || !iso) return;
     setBusy(true);
     setError("");
     try {
@@ -60,15 +109,15 @@ export default function Create() {
           scheduledAt: iso,
           title: title.trim() || null,
           description: description.trim() || null,
-          minPeople: 2,
+          minPeople: min,
           maxPeople: max,
-          invites: friends,
+          invites: [], // invitations come in a later task
         },
       });
       haptic("success");
-      showToast("Встреча создана");
+      showToast("Встреча опубликована");
       await refreshMine();
-      router.replace(`/meetup/${id}`);
+      router.replace(`/meetups/${id}`);
     } catch (e) {
       haptic("error");
       setError(e instanceof ApiError ? e.message : "Не получилось создать встречу");
@@ -78,91 +127,137 @@ export default function Create() {
 
   return (
     <div className="flex flex-1 flex-col">
-      <Header title={`Новая встреча · ${activityLabel(activity)}`} />
-      <div className="flex-1 space-y-6 px-5 pb-6 pt-2">
-        <Field label="Место">
-          <div className="space-y-2">
-            {placesApi.loading && !placesApi.data && <Skeleton className="h-12" />}
-            {(placesApi.data ?? []).map((p) => (
-              <button
-                key={p.id}
-                onClick={() => {
-                  setPlaceId(p.id);
-                  setCustom(false);
-                }}
-                className={`flex w-full items-center justify-between rounded-2xl border px-4 py-3 text-left text-sm transition ${
-                  !custom && placeId === p.id ? "border-navy bg-cream" : "border-line bg-cream/60"
-                }`}
-              >
-                <span>
-                  {p.name}
-                  <span className="block text-xs text-muted">{p.startsAt ? formatWhen(p.startsAt) : p.address}</span>
-                </span>
-                {!custom && placeId === p.id && <Icon name="check" size={16} />}
-              </button>
+      <Header title="Новая встреча" />
+      <WizardProgress steps={TITLES.length} step={step} />
+
+      <div key={step} className={`${dir === "fwd" ? "step-fwd" : "step-back"} flex-1 px-5 pb-6 pt-8`}>
+        <p className="mb-1 text-xs uppercase tracking-[0.14em] text-gold">
+          Шаг {step + 1} из {TITLES.length}
+        </p>
+        <h2 className="mb-6 font-serif text-3xl">{TITLES[step]}</h2>
+
+        {/* 1. Type */}
+        {step === 0 && (
+          <div className="space-y-3">
+            {ACTIVITIES.map((a) => (
+              <Option key={a.id} selected={activity === a.id} onClick={() => pickType(a.id)} title={a.label} hint={a.hint} icon={a.id} />
             ))}
-            <button
-              onClick={() => setCustom(true)}
-              className={`flex w-full items-center justify-between rounded-2xl border px-4 py-3 text-left text-sm transition ${
-                custom ? "border-navy bg-cream" : "border-line bg-cream/60"
-              }`}
-            >
-              Своё место {custom && <Icon name="check" size={16} />}
-            </button>
-            {custom && (
-              <input
-                autoFocus
-                value={customPlace}
-                onChange={(e) => setCustomPlace(e.target.value)}
-                maxLength={120}
-                placeholder="Название или адрес"
-                className={`${inputCls} h-12`}
-              />
-            )}
           </div>
-        </Field>
-
-        <Field label="Когда (время Пармы)">
-          <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} className={`${inputCls} h-12`} />
-        </Field>
-
-        <Field label="Название (необязательно)">
-          <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} placeholder="Например: кофе и книги" className={`${inputCls} h-12`} />
-        </Field>
-
-        <Field label="Описание (необязательно)">
-          <textarea
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            maxLength={500}
-            rows={3}
-            placeholder="Что планируете, на что обратить внимание"
-            className={`${inputCls} py-3`}
-          />
-        </Field>
-
-        <Field label="Сколько человек нужно, включая вас">
-          <div className="flex items-center justify-between rounded-2xl border border-line bg-cream px-4 py-2">
-            <span className="font-serif text-xl">{peopleLabel(max)}</span>
-            <span className="flex gap-3">
-              <button onClick={() => setMax(Math.max(Math.max(2, party), max - 1))} disabled={max <= Math.max(2, party)} aria-label="Меньше" className="h-10 w-10 rounded-full border border-navy text-xl disabled:opacity-30">−</button>
-              <button onClick={() => setMax(Math.min(30, max + 1))} disabled={max >= 30} aria-label="Больше" className="h-10 w-10 rounded-full border border-navy text-xl disabled:opacity-30">+</button>
-            </span>
-          </div>
-        </Field>
-
-        {friends.length > 0 && (
-          <p className="rounded-2xl border border-dashed border-gold/60 p-4 text-sm text-muted">
-            С вами приглашены: {friends.map((h) => "@" + h).join(", ")}. Они займут места в группе.
-          </p>
         )}
-        {error && <p className="text-sm text-gold">{error}</p>}
+
+        {/* 2. Settings */}
+        {step === 1 && activity && (
+          <div className="space-y-6">
+            <Field label="Место">
+              <div className="space-y-2">
+                {placesApi.loading && !placesApi.data && <Skeleton className="h-12" />}
+                {places.map((p) => (
+                  <button
+                    key={p.id}
+                    onClick={() => {
+                      setPlaceId(p.id);
+                      setCustom(false);
+                    }}
+                    className={`press flex w-full items-center justify-between rounded-2xl border px-4 py-3 text-left text-sm ${
+                      !custom && placeId === p.id ? "border-navy bg-cream" : "border-line bg-cream/60"
+                    }`}
+                  >
+                    <span>
+                      {p.name}
+                      <span className="block text-xs text-muted">{p.startsAt ? formatWhen(p.startsAt) : p.address}</span>
+                    </span>
+                    {!custom && placeId === p.id && <Icon name="check" size={16} />}
+                  </button>
+                ))}
+                <button
+                  onClick={() => setCustom(true)}
+                  className={`press flex w-full items-center justify-between rounded-2xl border px-4 py-3 text-left text-sm ${custom ? "border-navy bg-cream" : "border-line bg-cream/60"}`}
+                >
+                  Своё место {custom && <Icon name="check" size={16} />}
+                </button>
+                {custom && (
+                  <input
+                    autoFocus
+                    value={customPlace}
+                    onChange={(e) => setCustomPlace(e.target.value)}
+                    maxLength={120}
+                    placeholder="Название или адрес"
+                    className={`${inputCls} step-in h-12`}
+                  />
+                )}
+              </div>
+            </Field>
+
+            <Field label="Когда (время Пармы)">
+              <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} className={`${inputCls} h-12`} />
+              {!inFuture && <p className="mt-2 text-xs text-gold">Выберите время в будущем.</p>}
+            </Field>
+
+            <Field label="Минимум человек, включая вас">
+              <Stepper value={min} onChange={changeMin} min={2} max={30} />
+            </Field>
+            <Field label="Максимум человек, включая вас">
+              <Stepper value={max} onChange={changeMax} min={Math.max(2, min)} max={30} />
+            </Field>
+
+            <Field label="Название (необязательно)">
+              <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} placeholder="Например: кофе и книги" className={`${inputCls} h-12`} />
+            </Field>
+            <Field label="Описание (необязательно)">
+              <textarea
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                maxLength={500}
+                rows={3}
+                placeholder="Что планируете, на что обратить внимание"
+                className={`${inputCls} py-3`}
+              />
+            </Field>
+          </div>
+        )}
+
+        {/* 3. Review and publish */}
+        {step === 2 && activity && (
+          <div className="space-y-5">
+            <div className="divide-y divide-line rounded-3xl border border-line bg-cream">
+              <ReviewRow icon={activity} label="Тип" value={activityLabel(activity)} />
+              <ReviewRow icon="pin" label="Место" value={placeName} />
+              <ReviewRow icon="clock" label="Когда" value={iso ? formatWhen(iso) : ""} />
+              <ReviewRow icon="users" label="Группа" value={min === max ? peopleLabel(max) : `от ${min} до ${max} человек`} />
+              {title.trim() && <ReviewRow icon="calendar" label="Название" value={title.trim()} />}
+            </div>
+            {description.trim() && <p className="whitespace-pre-line text-sm leading-relaxed text-muted">{description.trim()}</p>}
+
+            {/* PLACEHOLDER: the invitation block is built in the next task. No input here on purpose. */}
+            <div data-slot="invitations" className="rounded-3xl border border-dashed border-gold/60 p-5">
+              <div className="mb-1 flex items-center justify-between">
+                <span className="font-serif text-lg">Пригласить друзей</span>
+                <Pill tone="gold">Скоро</Pill>
+              </div>
+              <p className="text-sm leading-relaxed text-muted">Здесь появится приглашение через Telegram. Пока опубликуйте встречу, а друзья смогут найти её в «Готовых встречах».</p>
+            </div>
+
+            {error && <p className="text-sm text-gold">{error}</p>}
+          </div>
+        )}
       </div>
 
       <div className="sticky bottom-0 bg-page px-5 pb-6 pt-3">
-        <Button onClick={submit} disabled={!ready} busy={busy}>
-          Создать встречу
+        <Button onClick={next} disabled={!canNext} busy={busy}>
+          {last ? "Опубликовать" : "Далее"} {!last && <Icon name="arrow" size={18} />}
         </Button>
+      </div>
+    </div>
+  );
+}
+
+function ReviewRow({ icon, label, value }: { icon: React.ComponentProps<typeof Icon>["name"]; label: string; value: string }) {
+  return (
+    <div className="flex items-center gap-4 px-5 py-4">
+      <Icon name={icon} className="shrink-0 text-gold" />
+      <div className="min-w-0">
+        <p className="text-[11px] uppercase tracking-wider text-muted">{label}</p>
+        <p className="text-sm">{value}</p>
       </div>
     </div>
   );

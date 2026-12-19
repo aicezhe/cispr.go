@@ -50,13 +50,14 @@ async function createCustomPlace(db: PoolClient, type: ActivityId, name: string)
 type MeetupRow = {
   id: string; activity_type: ActivityId; title: string | null; description: string | null;
   scheduled_at: Date; min_people: number; max_people: number; status: MeetupStatus; creator_id: string;
-  place: PlaceRow & { startsAt?: string }; participants: Person[]; invites_count: number; my_invites: string[];
+  creator: Person; place: PlaceRow & { startsAt?: string }; participants: Person[]; invites_count: number; my_invites: string[];
 };
 
 // One query returns a meetup together with its place, participants and invite counts.
 // $1 is always the viewer (the current user).
 const SELECT = `
   SELECT m.id, m.activity_type, m.title, m.description, m.scheduled_at, m.min_people, m.max_people, m.status, m.creator_id,
+    jsonb_build_object('id', cr.id, 'firstName', cr.first_name, 'username', cr.username, 'photoUrl', cr.photo_url) AS creator,
     jsonb_build_object('id', p.id, 'name', p.name, 'address', p.address, 'website', p.website,
                        'lat', p.lat, 'lon', p.lon, 'startsAt', p.starts_at) AS place,
     COALESCE((SELECT jsonb_agg(jsonb_build_object('id', pr.id, 'firstName', pr.first_name,
@@ -67,31 +68,38 @@ const SELECT = `
     COALESCE((SELECT jsonb_agg(i.telegram_username ORDER BY i.created_at)
               FROM meetup_invites i WHERE i.meetup_id = m.id AND i.inviter_id = $1), '[]'::jsonb) AS my_invites
   FROM meetups m
-  JOIN places p ON p.activity_type = m.activity_type AND p.id = m.activity_id`;
+  JOIN places p ON p.activity_type = m.activity_type AND p.id = m.activity_id
+  JOIN profiles cr ON cr.id = m.creator_id`;
 
 function toMeetup(r: MeetupRow, viewerId: string): Meetup {
   const place = r.place as unknown as Place;
   return {
     id: r.id, activityType: r.activity_type, title: r.title, description: r.description,
     scheduledAt: r.scheduled_at.toISOString(), minPeople: r.min_people, maxPeople: r.max_people,
-    status: r.status, creatorId: r.creator_id, place,
+    status: r.status, creatorId: r.creator_id, creator: r.creator, place,
     participants: r.participants, invitesCount: r.invites_count, myInvites: r.my_invites,
     joined: r.participants.some((p) => p.id === viewerId), isCreator: r.creator_id === viewerId,
   };
 }
 
-const UPCOMING = `m.status IN ('open', 'full') AND m.scheduled_at > now()`;
-
-export async function openMeetups(viewerId: string, type: ActivityId): Promise<Meetup[]> {
-  const { rows } = await query<MeetupRow>(`${SELECT} WHERE m.activity_type = $2 AND ${UPCOMING} ORDER BY m.scheduled_at LIMIT 100`, [viewerId, type]);
+// "Ready meetups": open (not full, not cancelled), in the future, made by somebody else.
+// type = null means every activity type.
+export async function readyMeetups(viewerId: string, type: ActivityId | null): Promise<Meetup[]> {
+  const { rows } = await query<MeetupRow>(
+    `${SELECT} WHERE m.status = 'open' AND m.scheduled_at > now() AND m.creator_id <> $1
+       AND ($2::activity_type IS NULL OR m.activity_type = $2::activity_type)
+     ORDER BY m.scheduled_at LIMIT 100`,
+    [viewerId, type],
+  );
   return rows.map((r) => toMeetup(r, viewerId));
 }
 
+// Everything I created or take part in, past and future. The client splits it into sections.
 export async function myMeetups(viewerId: string): Promise<Meetup[]> {
   const { rows } = await query<MeetupRow>(
-    `${SELECT} WHERE ${UPCOMING}
-       AND EXISTS (SELECT 1 FROM meetup_participants mp WHERE mp.meetup_id = m.id AND mp.profile_id = $1 AND mp.status = 'joined')
-     ORDER BY m.scheduled_at`,
+    `${SELECT} WHERE m.creator_id = $1
+        OR EXISTS (SELECT 1 FROM meetup_participants mp WHERE mp.meetup_id = m.id AND mp.profile_id = $1 AND mp.status = 'joined')
+     ORDER BY m.scheduled_at DESC LIMIT 200`,
     [viewerId],
   );
   return rows.map((r) => toMeetup(r, viewerId));

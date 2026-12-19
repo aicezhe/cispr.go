@@ -1,11 +1,12 @@
 import { requireViewer } from "@/server/auth";
 import { handle, readJson, uuid, HttpError } from "@/server/http";
-import { createMeetup, openMeetups } from "@/server/meetups";
+import { createMeetup, readyMeetups } from "@/server/meetups";
 import { activity, int, invites, text } from "@/server/validate";
 
 export const GET = handle(async (req) => {
   const me = await requireViewer(req);
-  return openMeetups(me.id, activity(new URL(req.url).searchParams.get("type")));
+  const type = new URL(req.url).searchParams.get("type");
+  return readyMeetups(me.id, type && type !== "all" ? activity(type) : null);
 });
 
 export const POST = handle(async (req) => {

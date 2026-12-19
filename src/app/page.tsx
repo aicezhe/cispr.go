@@ -1,11 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { ACTIVITIES, ActivityId, formatWhen, meetupTitle } from "@/lib/data";
+import { formatWhen, meetupTitle } from "@/lib/data";
 import { useMe, useStore } from "@/lib/store";
 import { revealProps } from "@/lib/motion";
-import { haptic } from "@/lib/telegram";
 import { Icon } from "@/components/Icon";
 import { Skeleton } from "@/components/ui";
 
@@ -22,17 +20,15 @@ function Corners() {
   );
 }
 
-export default function Home() {
-  const router = useRouter();
-  const me = useMe();
-  const { mine, resetCriteria } = useStore();
-  const next = mine?.[0]; // /api/meetups/mine is sorted by time, so the first one is the nearest
+const CHOICES = [
+  { href: "/meetups", icon: "search", title: "Готовые встречи", hint: "Присоединиться к тем, кто уже собрал группу" },
+  { href: "/create", icon: "plus", title: "Создать встречу", hint: "Предложить своё занятие и место" },
+] as const;
 
-  const pick = (id: ActivityId) => {
-    haptic("tap");
-    resetCriteria(id); // start a fresh search for this activity
-    router.push("/find");
-  };
+export default function Home() {
+  const me = useMe();
+  const { mine, upcoming } = useStore();
+  const next = upcoming[0]; // sorted by time, so the first one is the nearest
 
   return (
     <div className="pb-28">
@@ -50,7 +46,7 @@ export default function Home() {
           <Skeleton className="h-[188px] rounded-3xl" />
         ) : next ? (
           <>
-            <Link href={`/meetup/${next.id}`} className="press fade-in relative block rounded-3xl bg-navy px-7 py-8 text-cream">
+            <Link href={`/meetups/${next.id}`} className="press fade-in relative block rounded-3xl bg-navy px-7 py-8 text-cream">
               <Corners />
               <span className="inline-block rounded-full border border-gold/70 px-3 py-0.5 text-[11px] uppercase tracking-[0.14em] text-gold">
                 Ближайшая встреча
@@ -64,9 +60,9 @@ export default function Home() {
               </p>
               <Icon name="arrow" className="absolute bottom-8 right-7 text-gold" />
             </Link>
-            {mine.length > 1 && (
+            {upcoming.length > 1 && (
               <Link href="/my" className="mt-3 flex items-center justify-center gap-1 text-sm text-muted">
-                Все мои встречи ({mine.length}) <Icon name="chevron" size={14} />
+                Все мои встречи ({upcoming.length}) <Icon name="chevron" size={14} />
               </Link>
             )}
           </>
@@ -81,20 +77,20 @@ export default function Home() {
       </section>
 
       <section className="px-5 pt-9">
-        <h2 className="mb-3 font-serif text-2xl">Чем займёмся?</h2>
+        <h2 className="mb-3 font-serif text-2xl">Что дальше?</h2>
         <ul className="divide-y divide-line rounded-3xl border border-line bg-cream">
-          {ACTIVITIES.map((a, i) => (
-            <li key={a.id} {...revealProps(i)}>
-              <button onClick={() => pick(a.id)} className="press flex w-full items-center gap-4 px-5 py-4 text-left active:bg-navy/5">
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-gold/50 text-gold">
-                  <Icon name={a.id} size={22} />
+          {CHOICES.map((c, i) => (
+            <li key={c.href} {...revealProps(i)}>
+              <Link href={c.href} className="press flex w-full items-center gap-4 px-5 py-5 active:bg-navy/5">
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-gold/50 text-gold">
+                  <Icon name={c.icon} size={22} />
                 </span>
                 <span className="flex-1">
-                  <span className="block font-serif text-[18px] leading-tight">{a.label}</span>
-                  <span className="block text-xs text-muted">{a.hint}</span>
+                  <span className="block font-serif text-[19px] leading-tight">{c.title}</span>
+                  <span className="block text-xs text-muted">{c.hint}</span>
                 </span>
                 <Icon name="chevron" size={16} className="text-muted" />
-              </button>
+              </Link>
             </li>
           ))}
         </ul>

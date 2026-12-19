@@ -30,7 +30,7 @@ export default function ChatRoom({ params }: { params: Promise<{ id: string }> }
     return (
       <>
         <Header title={meetupTitle(m)} />
-        <Empty icon="chat" title="Чат для участников" text="Чат откроется после того, как вы присоединитесь к встрече." action={<Button href={`/meetup/${id}`}>К встрече</Button>} />
+        <Empty icon="chat" title="Чат для участников" text="Чат откроется после того, как вы присоединитесь к встрече." action={<Button href={`/meetups/${id}`}>К встрече</Button>} />
       </>
     );
 
@@ -47,7 +47,7 @@ export default function ChatRoom({ params }: { params: Promise<{ id: string }> }
       <Header
         title={meetupTitle(m)}
         right={
-          <Link href={`/meetup/${id}`} className="pr-1">
+          <Link href={`/meetups/${id}`} className="pr-1">
             <AvatarStack people={m.participants} max={3} size={26} />
           </Link>
         }

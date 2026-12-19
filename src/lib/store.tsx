@@ -2,13 +2,13 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, api, getToken, setToken, setUnauthorizedHandler } from "./api";
-import { Criteria, EMPTY_CRITERIA, Meetup, Profile } from "./data";
+import { ActivityId, Meetup, Profile, isUpcoming } from "./data";
 import { setupTelegram, tg } from "./telegram";
 
 // Global client state, via React Context (no library needed for this size):
 //  - auth: who is signed in
-//  - mine: the meetups I take part in (used by the home screen, tabs and chats)
-//  - criteria: answers from the search wizard
+//  - mine: every meetup I created or joined, past and future (home, "Встречи" tab, chats)
+//  - readyFilter: the type chip chosen on "Готовые встречи", kept while you open a meetup and come back
 //  - toast + local chat notes
 // Everything else (places, meetup lists) is fetched per screen with useApi.
 
@@ -21,9 +21,9 @@ type Store = {
   setMe: (me: Profile) => void;
   mine: Meetup[] | null; // null while loading
   refreshMine: () => Promise<void>;
-  criteria: Criteria;
-  setCriteria: (patch: Partial<Criteria>) => void;
-  resetCriteria: (activity?: Criteria["activity"]) => void;
+  upcoming: Meetup[]; // my meetups that have not happened yet, nearest first
+  readyFilter: ActivityId | "all";
+  setReadyFilter: (f: ActivityId | "all") => void;
   notes: Record<string, Note[]>; // chat messages, stored on this device only (no chat backend yet)
   addNote: (meetupId: string, text: string) => void;
   toast: string | null;
@@ -61,7 +61,7 @@ async function authenticate(): Promise<Profile> {
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [auth, setAuth] = useState<Auth>({ status: "loading" });
   const [mine, setMine] = useState<Meetup[] | null>(null);
-  const [criteria, setCriteriaState] = useState<Criteria>(EMPTY_CRITERIA);
+  const [readyFilter, setReadyFilter] = useState<ActivityId | "all">("all");
   const [notes, setNotes] = useState<Record<string, Note[]>>({});
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -126,13 +126,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     toastTimer.current = setTimeout(() => setToast(null), 2400);
   }, []);
 
-  const setCriteria = useCallback((patch: Partial<Criteria>) => setCriteriaState((c) => ({ ...c, ...patch })), []);
-  const resetCriteria = useCallback((activity: Criteria["activity"] = null) => setCriteriaState({ ...EMPTY_CRITERIA, activity }), []);
+  const upcoming = useMemo(() => (mine ?? []).filter(isUpcoming).sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt)), [mine]);
   const setMe = useCallback((me: Profile) => setAuth({ status: "ready", me }), []);
 
   const value = useMemo<Store>(
-    () => ({ auth, retryAuth, setMe, mine, refreshMine, criteria, setCriteria, resetCriteria, notes, addNote, toast, showToast }),
-    [auth, retryAuth, setMe, mine, refreshMine, criteria, setCriteria, resetCriteria, notes, addNote, toast, showToast],
+    () => ({ auth, retryAuth, setMe, mine, refreshMine, upcoming, readyFilter, setReadyFilter, notes, addNote, toast, showToast }),
+    [auth, retryAuth, setMe, mine, refreshMine, upcoming, readyFilter, setReadyFilter, notes, addNote, toast, showToast],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

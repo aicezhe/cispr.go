@@ -2,7 +2,7 @@
 
 import { use, useState } from "react";
 import Link from "next/link";
-import { Meetup, activityLabel, formatWhen, meetupTitle, peopleLabel, seatsFree, seatsLabel, seatsTaken } from "@/lib/data";
+import { Meetup, activityLabel, formatWhen, meetupTitle, seatsFree, seatsTaken } from "@/lib/data";
 import { api, useApi, ApiError } from "@/lib/api";
 import { useStore } from "@/lib/store";
 import { haptic } from "@/lib/telegram";
@@ -13,7 +13,7 @@ import { Avatar, Button, Empty, ErrorBox, Header, Pill, Sheet, Skeleton } from "
 export default function MeetupPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const { data: m, error, reload } = useApi<Meetup>(`/api/meetups/${id}`);
-  const { criteria, refreshMine, showToast } = useStore();
+  const { refreshMine, showToast } = useStore();
   const [busy, setBusy] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
 
@@ -21,7 +21,7 @@ export default function MeetupPage({ params }: { params: Promise<{ id: string }>
     return (
       <>
         <Header />
-        <Empty icon="search" title="Встреча не найдена" text="Возможно, её уже удалили." action={<Button href="/">На главную</Button>} />
+        <Empty icon="search" title="Встреча не найдена" text="Возможно, её уже удалили." action={<Button href="/meetups">Готовые встречи</Button>} />
       </>
     );
   if (error) return <><Header /><ErrorBox message={error.message} onRetry={reload} /></>;
@@ -38,20 +38,17 @@ export default function MeetupPage({ params }: { params: Promise<{ id: string }>
       </>
     );
 
-  // Friends tagged in the search wizard come along when joining; if already in, show the ones saved earlier.
-  const friends = m.joined ? m.myInvites : criteria.company === "group" ? criteria.companions : [];
-  const need = m.joined ? 0 : 1 + friends.length; // seats required to join
   const free = seatsFree(m);
   const closed = m.status === "cancelled" || m.status === "done" || new Date(m.scheduledAt) < new Date();
-  const fits = free >= need;
+  const fits = free >= 1;
 
   // Run a join/leave request, then refresh this screen and the "mine" list.
   const act = async (kind: "join" | "leave") => {
     setBusy(true);
     try {
-      await api(`/api/meetups/${m.id}/${kind}`, { body: kind === "join" ? { invites: friends } : {} });
+      await api(`/api/meetups/${m.id}/${kind}`, { body: {} });
       haptic("success");
-      showToast(kind === "join" ? (friends.length ? `Вы и ещё ${friends.length} в группе` : "Вы в группе") : "Вы вышли из группы");
+      showToast(kind === "join" ? "Вы в группе" : "Вы вышли из группы");
       setConfirmLeave(false);
       reload();
       await refreshMine();
@@ -141,13 +138,8 @@ export default function MeetupPage({ params }: { params: Promise<{ id: string }>
             </>
           ) : (
             <>
-              {need > 1 && (
-                <p className="text-center text-xs text-muted">
-                  {fits ? `Нужно мест: ${need} (вы и ${friends.map((h) => "@" + h).join(", ")})` : `Свободно ${seatsLabel(free)}, а вам нужно ${peopleLabel(need)}`}
-                </p>
-              )}
               <Button onClick={() => act("join")} disabled={!fits} busy={busy}>
-                {!fits ? "Не хватит мест" : need > 1 ? "Присоединиться с компанией" : "Присоединиться"}
+                {fits ? "Вступить" : "Мест нет"}
               </Button>
             </>
           )}

@@ -2,6 +2,10 @@
 
 import { usePathname } from "next/navigation";
 import Link from "next/link";
+import { useEffect } from "react";
+import { TAB_PATHS } from "@/lib/nav";
+import { tg } from "@/lib/telegram";
+import { useGoBack } from "@/lib/useBack";
 import { useStore } from "@/lib/store";
 import { Icon, IconName } from "./Icon";
 import { Button } from "./ui";
@@ -34,6 +38,24 @@ function SignInError({ message, onRetry }: { message: string; onRetry: () => voi
   );
 }
 
+// Telegram's native BackButton: shown on every screen that is not a tab, wired to the same back logic as the header arrow.
+function TelegramBackButton({ path }: { path: string }) {
+  const goBack = useGoBack();
+  const isTab = TAB_PATHS.includes(path);
+  useEffect(() => {
+    const btn = tg()?.BackButton;
+    if (!btn) return; // plain browser, or an old Telegram client: the header arrow still works
+    if (isTab) {
+      btn.hide();
+      return;
+    }
+    btn.show();
+    btn.onClick(goBack);
+    return () => btn.offClick(goBack);
+  }, [isTab, goBack]);
+  return null;
+}
+
 // A mobile-width column (max 430px), centered. On a phone it fills the screen; on a desktop it stays a narrow column.
 // Until the user is signed in, only a splash or an error is shown, so every screen can assume a signed-in user.
 export function PhoneShell({ children }: { children: React.ReactNode }) {
@@ -44,6 +66,7 @@ export function PhoneShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-dvh justify-center">
       <div className="relative flex h-dvh w-full max-w-[430px] flex-col overflow-hidden bg-page md:border-x md:border-line">
+        <TelegramBackButton path={path} />
         <main className="no-scrollbar relative flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain pt-[env(safe-area-inset-top)]">
           {auth.status === "loading" && <Splash />}
           {auth.status === "error" && <SignInError message={auth.message} onRetry={retryAuth} />}

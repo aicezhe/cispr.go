@@ -1,20 +1,31 @@
 import Link from "next/link";
-import { Meetup, activityLabel, formatWhen, meetupTitle, seatsFree, seatsLabel } from "@/lib/data";
+import { Meetup, activityLabel, formatWhen, isUpcoming, meetupTitle, statusLabel } from "@/lib/data";
 import { revealProps } from "@/lib/motion";
 import { Icon } from "./Icon";
 import { AvatarStack, Pill } from "./ui";
 
-export function MeetupCard({ meetup: m, misses = [], index }: { meetup: Meetup; misses?: string[]; index?: number }) {
-  const free = seatsFree(m);
+// mode "ready": a meetup from the catalogue of open meetups (shows the organiser and joined/max).
+// mode "mine": one of my own meetups (shows my role and the status instead).
+export function MeetupCard({ meetup: m, mode = "ready", index }: { meetup: Meetup; mode?: "ready" | "mine"; index?: number }) {
   const reveal = index === undefined ? { className: "", style: {} } : revealProps(index);
+  const taken = m.participants.length + m.invitesCount;
+  const past = !isUpcoming(m);
   return (
-    <Link href={`/meetup/${m.id}`} className={`press block rounded-3xl border border-line bg-cream p-5 ${reveal.className}`} style={reveal.style}>
-      <div className="mb-3 flex items-center justify-between">
-        <span className="flex items-center gap-2 text-[11px] uppercase tracking-[0.14em] text-gold">
+    <Link
+      href={`/meetups/${m.id}`}
+      className={`press block rounded-3xl border border-line bg-cream p-5 ${past && mode === "mine" ? "opacity-75" : ""} ${reveal.className}`}
+      style={reveal.style}
+    >
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <span className="flex min-w-0 items-center gap-2 text-[11px] uppercase tracking-[0.14em] text-gold">
           <Icon name={m.activityType} size={18} />
           {activityLabel(m.activityType)}
         </span>
-        {m.joined ? <Pill tone="navy">Вы идёте</Pill> : misses.length === 0 && free > 0 ? <Pill tone="gold">Подходит</Pill> : null}
+        {mode === "mine" ? (
+          <Pill tone={past ? "line" : "navy"}>{statusLabel(m)}</Pill>
+        ) : m.joined ? (
+          <Pill tone="navy">Вы идёте</Pill>
+        ) : null}
       </div>
       <h3 className="font-serif text-[19px] leading-snug">{meetupTitle(m)}</h3>
       <div className="mt-3 space-y-1.5 text-[13px] text-muted">
@@ -27,9 +38,14 @@ export function MeetupCard({ meetup: m, misses = [], index }: { meetup: Meetup; 
       </div>
       <div className="mt-4 flex items-center justify-between border-t border-line pt-4">
         <AvatarStack people={m.participants} extra={m.invitesCount} />
-        <span className="text-xs text-muted">{free > 0 ? `Ещё ${seatsLabel(free)}` : "Мест нет"}</span>
+        <span className="text-right text-xs text-muted">
+          {mode === "ready" && <span className="block">Организатор: {m.creator.firstName}</span>}
+          {mode === "mine" && <span className="block text-gold">{m.isCreator ? "Вы организатор" : "Вы участник"}</span>}
+          <span className="block text-navy">
+            {taken} из {m.maxPeople}
+          </span>
+        </span>
       </div>
-      {misses.length > 0 && <p className="mt-3 text-xs text-gold">Не совсем то: {misses.join(", ")}</p>}
     </Link>
   );
 }
