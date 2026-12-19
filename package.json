@@ -18,6 +18,7 @@
     "tg:webhook": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --env-file-if-exists=.env.local scripts/set-webhook.mjs",
     "test:events": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"src/events/**/*.test.ts\"",
     "test:lib": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"src/lib/**/*.test.ts\"",
+    "test:bot": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"src/bot/**/*.test.ts\"",
     "tg:commands": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --env-file-if-exists=.env.local scripts/set-commands.mjs",
     "crosscheck": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --env-file-if-exists=.env.local scripts/crosscheck.mjs"
   },

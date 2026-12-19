@@ -3,7 +3,7 @@
 import type { City } from "./types.ts";
 
 export type Day = { kind: "day"; date: string; label: "today" | "tomorrow" | "date" } | { kind: "weekend"; dates: string[] };
-export type Parsed = { action: "answer"; city: City; day: Day } | { action: "help" } | { action: "ignore" };
+export type Parsed = { action: "answer"; city: City; day: Day } | { action: "help"; unknown?: true } | { action: "ignore" };
 export type ChatType = "private" | "group" | "supergroup" | "channel";
 export type ParseCtx = { chatType: ChatType; botUsername?: string; today: string }; // today = "YYYY-MM-DD" in Rome
 
@@ -92,6 +92,10 @@ export function parseDay(text: string, today: string): Day | null {
 const INTENT = /событи|афиш|куда сход|что делать|eventi|evento|cosa fare|\bevents?\b/u;
 export const hasIntent = (text: string) => INTENT.test(norm(text));
 
+// Commands parseMessage has a case for. src/bot/commands.ts refuses to register anything outside this list;
+// query.test.ts checks the list against the switch below (every name here is parsed as known, anything else is `unknown`).
+export const PUBLIC_COMMANDS_HANDLED = ["events", "today", "tomorrow", "weekend", "start", "help"] as const;
+
 // ---- the message itself
 export function parseMessage(raw: string, ctx: ParseCtx): Parsed {
   if (ctx.chatType === "channel") return { action: "ignore" };
@@ -123,7 +127,7 @@ export function parseMessage(raw: string, ctx: ParseCtx): Parsed {
       case "help":
         return priv ? { action: "help" } : { action: "ignore" };
       default:
-        return priv ? { action: "help" } : { action: "ignore" }; // other commands (admin ones are handled before)
+        return priv ? { action: "help", unknown: true } : { action: "ignore" }; // other commands (admin ones are handled before)
     }
   }
 

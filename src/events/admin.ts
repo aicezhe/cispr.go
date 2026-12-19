@@ -126,6 +126,9 @@ async function advance(c: Ctx, chat: number, text: string, dlg: Dialog) {
   return sendMessage(chat, r.ok ? "Сохранено (источник manual, приоритет 0)." : `Не сохранено: ${esc(r.reason)}`, undefined, c.env, c.f);
 }
 
+// Admin-only commands handled below (private chat with ADMIN_TELEGRAM_ID). src/bot/commands.ts checks its admin list against this.
+export const ADMIN_COMMANDS_HANDLED = ["/sources", "/venues", "/venue", "/preview", "/addevent", "/cancel"] as const;
+
 export async function handleUpdate(u: Update, c: Ctx): Promise<void> {
   const cb = u.callback_query;
   if (cb) {
@@ -170,7 +173,7 @@ export async function handleUpdate(u: Update, c: Ctx): Promise<void> {
   // Everything else is a public query: /events, /tomorrow, /weekend, free text, mentions.
   const adminHere = isAdmin(c.env, m.from?.id) && (m.chat.type ?? "private") === "private" && !m.from?.is_bot;
   const dlg0 = adminHere && !text.startsWith("/") ? await getState<Dialog>(c.db, `dialog:${chat}`) : null;
-  if (!adminHere || !(["/sources", "/venues", "/venue", "/preview", "/addevent", "/cancel"].includes(cmd) || dlg0)) {
+  if (!adminHere || !((ADMIN_COMMANDS_HANDLED as readonly string[]).includes(cmd) || dlg0)) {
     return handlePublic(u as Parameters<typeof handlePublic>[0], c);
   }
   if (cmd === "/sources") return void (await sendMessage(chat, await sourcesText(c.db), undefined, c.env, c.f));
