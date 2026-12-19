@@ -25,14 +25,14 @@ export async function allowQuery(db: Queryable, userId: number, now = new Date()
 // ---- data: events with status ok, primary source active, that overlap the requested days (Rome)
 export async function loadEventsBetween(q: Queryable, city: City, fromKey: string, toKey: string): Promise<DigestEvent[]> {
   const r = await q.query(
-    `SELECT e.id, e.title, e.start_at, e.end_at, e.all_day, e.place_name, e.category, e.price_type, e.price_from, e.price_to, e.url
+    `SELECT e.id, e.title, e.start_at, e.end_at, e.all_day, e.place_name, e.category, e.price_type, e.price_from, e.price_to, e.url, (e.submitted_by_telegram_id IS NOT NULL) AS by_users
      FROM events e JOIN event_sources s ON s.id = e.primary_source_id AND s.status = 'active'
      WHERE e.city = $1 AND e.status = 'ok' AND e.start_at <= $3 AND COALESCE(e.end_at, e.start_at) >= $2 ORDER BY e.start_at`,
     [city, startOfRomeDay(parseRomeDay(fromKey)), endOfRomeDay(parseRomeDay(toKey))],
   );
   return r.rows.map((x) => ({
     id: x.id, title: x.title, startAt: new Date(x.start_at), endAt: x.end_at ? new Date(x.end_at) : null, allDay: x.all_day, placeName: x.place_name,
-    category: x.category, priceType: x.price_type, priceFrom: x.price_from === null ? null : Number(x.price_from), priceTo: x.price_to === null ? null : Number(x.price_to), url: x.url,
+    category: x.category, priceType: x.price_type, priceFrom: x.price_from === null ? null : Number(x.price_from), priceTo: x.price_to === null ? null : Number(x.price_to), url: x.url, byUsers: x.by_users,
   }));
 }
 
@@ -110,7 +110,7 @@ export async function handlePublic(u: PublicUpdate, c: Ctx): Promise<void> {
   const m = u.message;
   if (!m?.text || !m.from || m.from.is_bot || m.sender_chat || m.chat.type === "channel") return; // bots and channels are ignored
   const parsed = parseMessage(m.text, { chatType: m.chat.type, botUsername: c.env.BOT_USERNAME, today });
-  if (parsed.action === "ignore") return;
+  if (parsed.action === "ignore" || parsed.action === "flow") return; // flows (/suggest, /myevents) are routed by handleUpdate
   if (!(await allowQuery(c.db, m.from.id, now))) return; // silent above 10 a minute
   if (parsed.action === "help") {
     await sendMessage(m.chat.id, esc(HELP_TEXT), buttonsFor("parma", { ...c.env, BOT_USERNAME: undefined }, null), c.env, c.f);

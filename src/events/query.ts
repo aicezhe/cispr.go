@@ -3,7 +3,7 @@
 import type { City } from "./types.ts";
 
 export type Day = { kind: "day"; date: string; label: "today" | "tomorrow" | "date" } | { kind: "weekend"; dates: string[] };
-export type Parsed = { action: "answer"; city: City; day: Day } | { action: "help"; unknown?: true } | { action: "ignore" };
+export type Parsed = { action: "answer"; city: City; day: Day } | { action: "help"; unknown?: true } | { action: "flow"; name: "suggest" | "myevents" } | { action: "ignore" };
 export type ChatType = "private" | "group" | "supergroup" | "channel";
 export type ParseCtx = { chatType: ChatType; botUsername?: string; today: string }; // today = "YYYY-MM-DD" in Rome
 
@@ -94,7 +94,7 @@ export const hasIntent = (text: string) => INTENT.test(norm(text));
 
 // Commands parseMessage has a case for. src/bot/commands.ts refuses to register anything outside this list;
 // query.test.ts checks the list against the switch below (every name here is parsed as known, anything else is `unknown`).
-export const PUBLIC_COMMANDS_HANDLED = ["events", "today", "tomorrow", "weekend", "start", "help"] as const;
+export const PUBLIC_COMMANDS_HANDLED = ["events", "today", "tomorrow", "weekend", "suggest", "myevents", "start", "help"] as const;
 
 // ---- the message itself
 export function parseMessage(raw: string, ctx: ParseCtx): Parsed {
@@ -123,6 +123,9 @@ export function parseMessage(raw: string, ctx: ParseCtx): Parsed {
         return { action: "answer", city, day: dayOf(addDays(ctx.today, 1), ctx.today) };
       case "weekend":
         return { action: "answer", city, day: { kind: "weekend", dates: weekendDates(ctx.today) } };
+      case "suggest": // guided flows live in suggest.ts; handleUpdate routes these before handlePublic
+      case "myevents":
+        return priv ? { action: "flow", name: name.toLowerCase() as "suggest" | "myevents" } : { action: "ignore" };
       case "start":
       case "help":
         return priv ? { action: "help" } : { action: "ignore" };

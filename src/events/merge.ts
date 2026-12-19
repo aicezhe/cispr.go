@@ -3,7 +3,7 @@ import { MERGE_AT, REVIEW_AT, fingerprint, samePlace, similarity } from "./text.
 import { romeDate } from "./time.ts";
 import type { NormEvent } from "./types.ts";
 
-export type Existing = NormEvent & { id: string; fingerprint: string; status: "ok" | "needs_review" | "rejected"; primaryRank: number; primarySourceId?: string | null; venueId?: string | null };
+export type Existing = NormEvent & { id: string; fingerprint: string; status: "ok" | "needs_review" | "rejected" | "cancelled"; primaryRank: number; primarySourceId?: string | null; venueId?: string | null };
 
 export type Match =
   | { kind: "exact"; target: Existing }
@@ -20,7 +20,7 @@ export function matchEvent(incoming: NormEvent, candidates: Existing[]): Match {
   const day = romeDate(incoming.startAt);
   let best: { c: Existing; sim: number } | null = null;
   for (const c of candidates) {
-    if (c.status === "rejected") continue;
+    if (c.status === "rejected" || c.status === "cancelled") continue;
     if (romeDate(c.startAt) !== day || !samePlace(c.placeName, incoming.placeName)) continue;
     const sim = similarity(c.title, incoming.title);
     if (!best || sim > best.sim) best = { c, sim };

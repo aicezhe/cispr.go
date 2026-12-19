@@ -313,7 +313,7 @@ export async function supersedePass(db: Db, city: City, dry: boolean): Promise<n
     const r = await q.query(
       `SELECT e.id, e.title, e.place_name, e.start_at, e.end_at, COALESCE(s.trust_rank, 99) AS rank
        FROM events e LEFT JOIN event_sources s ON s.id = e.primary_source_id
-       WHERE e.city = $1 AND e.status <> 'rejected' AND e.start_at >= now() - interval '1 day'`,
+       WHERE e.city = $1 AND e.status IN ('ok', 'needs_review') AND e.submitted_by_telegram_id IS NULL AND e.start_at >= now() - interval '1 day'`,
       [city],
     );
     const probes: RangeProbe[] = r.rows.map((x) => ({ id: x.id, title: x.title, placeName: x.place_name, startAt: new Date(x.start_at), endAt: x.end_at ? new Date(x.end_at) : null, rank: x.rank }));

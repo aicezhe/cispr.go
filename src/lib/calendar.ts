@@ -38,9 +38,9 @@ export function monthGrid(y: number, m: number): (string | null)[] {
 }
 
 export type DayState = "past" | "ok" | "far";
-export function dayState(k: string, todayKey: string): DayState {
+export function dayState(k: string, todayKey: string, maxDays = MAX_DAYS_AHEAD): DayState {
   if (k < todayKey) return "past";
-  if (k > addDaysKey(todayKey, MAX_DAYS_AHEAD)) return "far";
+  if (k > addDaysKey(todayKey, maxDays)) return "far";
   return "ok";
 }
 
@@ -49,10 +49,10 @@ export function shiftMonth(y: number, m: number, delta: number): { y: number; m:
   return { y: Math.floor(i / 12), m: (i % 12) + 1 };
 }
 // Arrows stop at the current month and at the month of the last allowed day.
-export function canShift(y: number, m: number, delta: number, todayKey: string): boolean {
+export function canShift(y: number, m: number, delta: number, todayKey: string, maxDays = MAX_DAYS_AHEAD): boolean {
   const t = shiftMonth(y, m, delta);
   const a = parseKey(todayKey);
-  const b = parseKey(addDaysKey(todayKey, MAX_DAYS_AHEAD));
+  const b = parseKey(addDaysKey(todayKey, maxDays));
   const idx = t.y * 12 + t.m;
   return idx >= a.y * 12 + a.m && idx <= b.y * 12 + b.m;
 }
