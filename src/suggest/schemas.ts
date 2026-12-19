@@ -77,6 +77,7 @@ export const SCHEMAS: Record<SuggestType, TypeSchema> = {
   walk: {
     type: "walk",
     kindField: "kind",
+    venueType: "walk",
     defaults: { price: "бесплатно" },
     fields: [
       { id: "kind", label: "Что это", ask: "Что это за прогулка?", kind: "enum", required: true, options: opts(["park", "парк"], ["embankment", "набережная"], ["center", "центр"], ["outskirts", "за городом"]) },

@@ -8,7 +8,16 @@ export const OTHER_GROUP: Group = { key: "other", emoji: "📍", label: "Дру�
 export const GROUP_THRESHOLD = 8; // more places than this in a city: the group step is shown; 8 or fewer: straight to the list
 export const PAGE_SIZE = 5;
 
+/** Groups worth a group screen even in a small city (a list of 6 places with a church among them is still easier to read split). */
+export const ALWAYS_GROUP_KINDS: Partial<Record<ActivityId, string[]>> = { walk: ["church"] };
+
 export const GROUPS: Partial<Record<ActivityId, Group[]>> = {
+  walk: [
+    { key: "parks", emoji: "🌳", label: "Парки и сады", kindDetails: ["park"] },
+    { key: "routes", emoji: "🚶", label: "Маршруты", kindDetails: ["route"] },
+    { key: "spots", emoji: "🌄", label: "Каналы, площади, виды", kindDetails: ["canal", "square", "viewpoint"] },
+    { key: "churches", emoji: "⛪", label: "Церкви", kindDetails: ["church"] },
+  ],
   cafe: [
     { key: "coffee", emoji: "☕", label: "Кофе и завтраки", kindDetails: ["coffee_roaster", "coffee", "bakery", "brunch"] },
     { key: "bars", emoji: "🍷", label: "Аперитив и бары", kindDetails: ["wine_bar", "cocktail_bar", "pub", "aperitivo"] },
@@ -37,6 +46,11 @@ export function groupsFor(type: string | null | undefined, env: Env = {}): Group
   if (!gs) return [];
   const flag = GROUPS_FLAG[type as ActivityId];
   return flag && String(env[flag]).trim().toLowerCase() !== "true" ? [] : gs;
+}
+/** Does the place list of this type open on the group screen? The type has groups and the city has many places (or a kind that always wants them). */
+export function needsGroups(type: string, kinds: (string | null)[], env: Env = {}): boolean {
+  const always = ALWAYS_GROUP_KINDS[type as ActivityId] ?? [];
+  return groupsFor(type, env).length > 0 && (kinds.length > GROUP_THRESHOLD || kinds.some((k) => !!k && always.includes(k)));
 }
 export function groupOf(type: string, kindDetail: string | null | undefined, env: Env = {}): Group {
   return groupsFor(type, env).find((g) => !!kindDetail && g.kindDetails.includes(kindDetail)) ?? OTHER_GROUP;

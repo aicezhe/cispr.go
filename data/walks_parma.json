@@ -1,0 +1,15 @@
+{
+ "city": "parma",
+ "venues": [
+  { "name": "Parco Ducale", "kind_detail": "park", "start_point": null },
+  { "name": "Parco della Cittadella", "kind_detail": "park", "start_point": null },
+  { "name": "Lungoparma: Parco Ducale to Cittadella", "kind_detail": "route", "start_point": "Parco Ducale" },
+  { "name": "Centro storico: Pilotta, Duomo, Piazza Garibaldi", "kind_detail": "route", "start_point": "Palazzo della Pilotta" },
+  { "name": "Campus universitario", "kind_detail": "route", "start_point": "Campus Universitario" },
+  { "name": "Duomo — Cattedrale di Santa Maria Assunta", "kind_detail": "church", "start_point": "Piazza Duomo" },
+  { "name": "Battistero di Parma", "kind_detail": "church", "start_point": "Piazza Duomo" },
+  { "name": "San Giovanni Evangelista", "kind_detail": "church", "start_point": "Piazzale S. Giovanni 1" },
+  { "name": "Basilica di Santa Maria della Steccata", "kind_detail": "church", "start_point": "Piazza della Steccata 9" },
+  { "name": "San Francesco del Prato", "kind_detail": "church", "start_point": null }
+ ]
+}

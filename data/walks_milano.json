@@ -1,0 +1,26 @@
+{
+ "city": "milano",
+ "venues": [
+  { "name": "Parco Sempione", "kind_detail": "park", "start_point": null },
+  { "name": "Giardini Indro Montanelli", "kind_detail": "park", "start_point": "Porta Venezia" },
+  { "name": "Biblioteca degli Alberi BAM", "kind_detail": "park", "start_point": "Piazza Gae Aulenti" },
+  { "name": "Navigli", "kind_detail": "canal", "start_point": "Ripa di Porta Ticinese" },
+  { "name": "Monte Stella", "kind_detail": "viewpoint", "start_point": "QT8" },
+  { "name": "Giardini della Guastalla", "kind_detail": "park", "start_point": null },
+  { "name": "Parco delle Basiliche", "kind_detail": "park", "start_point": null },
+  { "name": "Orto Botanico di Brera", "kind_detail": "park", "start_point": null },
+  { "name": "Boscoincittà", "kind_detail": "park", "start_point": null },
+  { "name": "Parco delle Cave", "kind_detail": "park", "start_point": null },
+  { "name": "Duomo di Milano", "kind_detail": "church", "start_point": "Piazza del Duomo" },
+  { "name": "Basilica di Sant'Ambrogio", "kind_detail": "church", "start_point": "Piazza Sant'Ambrogio 15" },
+  { "name": "Santa Maria delle Grazie", "kind_detail": "church", "start_point": "Piazza di Santa Maria delle Grazie 2" },
+  { "name": "San Maurizio al Monastero Maggiore", "kind_detail": "church", "start_point": "Corso Magenta 15" },
+  { "name": "Basilica di San Lorenzo Maggiore", "kind_detail": "church", "start_point": "Corso di Porta Ticinese 39" },
+  { "name": "Santa Maria presso San Satiro", "kind_detail": "church", "start_point": "Via Speronari 3" },
+  { "name": "Basilica di Sant'Eustorgio", "kind_detail": "church", "start_point": "Piazza Sant'Eustorgio" },
+  { "name": "San Nazaro Maggiore", "kind_detail": "church", "start_point": null },
+  { "name": "Sant'Alessandro in Zebedia", "kind_detail": "church", "start_point": null },
+  { "name": "San Simpliciano", "kind_detail": "church", "start_point": null },
+  { "name": "Basilica di San Marco", "kind_detail": "church", "start_point": null }
+ ]
+}

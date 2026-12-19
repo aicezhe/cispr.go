@@ -8,13 +8,14 @@
 // Adding a type = one entry in PLACE_TYPES (+ its groups in groups.ts); no grouping or paging code per type.
 import type { Queryable } from "../events/db.ts";
 import { CINEMA_KIND_LABEL } from "../events/cinemas.ts";
+import { WALK_KIND_LABEL, walkMapUrl } from "../events/walks.ts";
 import { CITY_NOMINATIVE, esc } from "../events/format.ts";
 import type { Button } from "../events/tg.ts";
 import type { ActivityId } from "../events/typeMap.ts";
 import type { City, Env } from "../events/types.ts";
-import { GROUP_THRESHOLD, KIND_LABELS, OTHER_GROUP, PAGE_SIZE, countGroups, groupOf, groupsFor, type Group } from "./groups.ts";
+import { KIND_LABELS, OTHER_GROUP, PAGE_SIZE, countGroups, groupOf, groupsFor, needsGroups, type Group } from "./groups.ts";
 
-export type Place = { id: string; name: string; address: string | null; website: string | null; kind_detail: string | null; suggested_by: string | null; format?: string[] };
+export type Place = { id: string; name: string; address: string | null; website: string | null; kind_detail: string | null; suggested_by: string | null; format?: string[]; start_point?: string | null; free?: boolean | null };
 export const FORMAT_RU: Record<string, string> = { coffee: "кофе", breakfast: "завтраки", lunch: "обед", dinner: "ужин", aperitivo: "аперитив", dessert: "десерты" };
 
 const link = (url: string, text: string) => `🔗 <a href="${esc(url).replace(/"/g, "&quot;")}">${text}</a>`;
@@ -34,6 +35,7 @@ type PlaceType = {
   back: string;          // the way back to the usual answer
   extra?: string[];      // venues columns besides the common ones
   order?: string;        // ORDER BY
+  headNote?: (places: Place[]) => string[]; // an extra line in /venues <type> <city>
   card: (p: Place & Record<string, unknown>, city: City, env: Env) => string;
 };
 
@@ -54,6 +56,18 @@ export const PLACE_TYPES: Partial<Record<ActivityId, PlaceType>> = {
       const kind = p.kind_detail ? CINEMA_KIND_LABEL[p.kind_detail] ?? null : null;
       return lines(`🎬 <b>${esc(p.name)}</b>`, kind && esc(kind), p.address && `📍 ${esc(p.address)}`, siteLine(p.website), mapLine(p, city), p.suggested_by && "👥 от участников");
     },
+  },
+};
+
+PLACE_TYPES.walk = {
+  venueType: "walk", emoji: "🌳", kinds: WALK_KIND_LABEL, button: "🌳 Места для прогулок", title: "Места для прогулок", back: "‹ К афише", extra: ["start_point", "free"],
+  headNote: (ps) => [`Без стартовой точки: ${ps.filter((p) => !p.start_point).length}`],
+  // a church's start point is its address and nothing is said about the price; «бесплатно» only when free is true
+  card: (p, city, env) => {
+    const g = groupOf("walk", p.kind_detail, env);
+    const kind = p.kind_detail ? WALK_KIND_LABEL[p.kind_detail] ?? null : null;
+    return lines(`${g.key === OTHER_GROUP.key ? "🌳" : g.emoji} <b>${esc(p.name)}</b>`, kind && esc(kind), p.start_point && `${p.kind_detail === "church" ? "📍" : "Старт:"} ${esc(p.start_point)}`, p.free === true && "бесплатно",
+      `🗺 <a href="${esc(walkMapUrl(p.name, city)).replace(/"/g, "&quot;")}">Карта</a>`, p.suggested_by && "👥 от участников");
   },
 };
 
@@ -95,7 +109,7 @@ export async function placesView(q: Queryable, city: City, type: ActivityId, sta
   if (!t || !places.length) return null;
   const title = `${t.emoji} <b>${esc(t.title)} · ${esc(CITY_NOMINATIVE[city])}</b>`;
   const counts = countGroups(type, places.map((p) => p.kind_detail), env);
-  const grouped = groupsFor(type, env).length > 0 && places.length > GROUP_THRESHOLD;
+  const grouped = needsGroups(type, places.map((p) => p.kind_detail), env);
   const chosenKey = state.startsWith("g:") ? state.slice(2) : null;
   if (grouped && !chosenKey) {
     const rows: Button[][] = counts.map(({ group: g, count }) => [{ text: `${g.emoji} ${g.label} · ${count}`, callback_data: `f:g:${g.key}` }]);
