@@ -38,7 +38,7 @@ jobs:
         if: steps.guard.outputs.run == 'true'
       - name: Ingest
         if: steps.guard.outputs.run == 'true'
-        run: npm run ingest -- --city parma ${{ github.event_name == 'workflow_dispatch' && inputs.dry && '--dry' || '' }}
+        run: npm run ingest -- --city parma --cadence daily ${{ github.event_name == 'workflow_dispatch' && inputs.dry && '--dry' || '' }}
       - name: Discovery (self-gates to once per 10 days)
         if: steps.guard.outputs.run == 'true' && !(github.event_name == 'workflow_dispatch' && inputs.dry)
         run: npm run discovery -- --city parma

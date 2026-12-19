@@ -10,6 +10,7 @@ import { normalizeItem } from "./normalize.ts";
 import { MANUAL_SOURCE_NAME } from "./sources.ts";
 import { handlePublic } from "./answer.ts";
 import type { ChatType } from "./query.ts";
+import { parseCity } from "./query.ts";
 import { answerCallback, editMessage, sendMessage } from "./tg.ts";
 import { addDays, parseDay, romeDate, romeLocal } from "./time.ts";
 import type { City, SourceRow } from "./types.ts";
@@ -34,6 +35,37 @@ export async function sourcesText(db: Db): Promise<string> {
       return `<b>${esc(s.name)}</b> (${s.city}) — ${s.status}; ${flags}\n   последний: ${last}; событий за 30 дн: ${s.events_30d}`;
     })
     .join("\n");
+}
+
+// ---- /venues and /venue
+const fmtD = (d: Date) => d.toISOString().slice(0, 10);
+export async function venuesText(db: Db, city: City): Promise<string> {
+  const r = await db.query(
+    `SELECT v.id, v.name, v.parent_venue_id, v.website, v.outside_city, s.status, s.enabled, s.terms_checked_at, s.last_run_at, s.last_run_status,
+            (SELECT count(*)::int FROM events e WHERE e.venue_id = v.id AND e.category = 'exhibition' AND e.status = 'ok' AND COALESCE(e.end_at, e.start_at) >= now() AND e.start_at <= now()) AS active_n
+     FROM venues v LEFT JOIN event_sources s ON s.id = v.source_id WHERE v.city = $1 ORDER BY (v.parent_venue_id IS NOT NULL), v.name`,
+    [city],
+  );
+  if (!r.rows.length) return `Площадок (${city}) нет. Запустите npm run events:seed.`;
+  const lines = r.rows.map((v) => {
+    const state = !v.status ? "без страницы выставок" : `${v.status}${v.enabled ? "" : ", выкл"}${v.terms_checked_at ? "" : ", условия ✗"}`;
+    const last = v.last_run_at ? `${fmtD(new Date(v.last_run_at))} ${v.last_run_status}` : "не проверялась";
+    return `${v.parent_venue_id ? "   ↳ " : ""}<b>${esc(v.name)}</b>${v.outside_city ? " (за городом)" : ""} <code>${String(v.id).slice(0, 8)}</code>\n   ${esc(state)}; проверка: ${esc(last)}; выставок сейчас: ${v.active_n}`;
+  });
+  return lines.join("\n");
+}
+export async function venueText(db: Db, key: string): Promise<string> {
+  const k = key.trim().toLowerCase();
+  const r = await db.query("SELECT * FROM venues WHERE id::text LIKE $1 OR lower(name) LIKE $2 ORDER BY name LIMIT 1", [`${k}%`, `%${k}%`]);
+  const v = r.rows[0];
+  if (!v) return "Площадка не найдена. Список: /venues";
+  const ex = await db.query(
+    `SELECT title, start_at, end_at, status FROM events WHERE venue_id = $1 AND category = 'exhibition' AND COALESCE(end_at, start_at) >= now() ORDER BY start_at`,
+    [v.id],
+  );
+  const head = `<b>${esc(v.name)}</b>${v.website ? `\n${esc(v.website)}` : ""}${v.notes ? `\n<i>${esc(v.notes)}</i>` : ""}`;
+  const list = ex.rows.length ? ex.rows.map((e) => `• ${esc(e.title)} — ${fmtD(new Date(e.start_at))} … ${e.end_at ? fmtD(new Date(e.end_at)) : "?"} [${e.status}]`).join("\n") : "Выставок в базе нет.";
+  return `${head}\n\n${list}`;
 }
 
 // ---- /addevent ---------------------------------------------------------------------------------------
@@ -100,6 +132,13 @@ export async function handleUpdate(u: Update, c: Ctx): Promise<void> {
     if (cb.data?.startsWith("q:")) return handlePublic(u as Parameters<typeof handlePublic>[0], c); // public day buttons
     if (!isAdmin(c.env, cb.from.id)) return void (await answerCallback(cb.id, "Нет доступа", c.env, c.f));
     const [ns, action, id] = (cb.data ?? "").split(":");
+    if (ns === "ev" && id) {
+      // new exhibition from a venue page: «Показать» publishes it, «Скрыть» hides it for good
+      const r = await c.db.query("UPDATE events SET status = $2, updated_at = now() WHERE id = $1 AND category = 'exhibition' RETURNING title", [id, action === "show" ? "ok" : "rejected"]);
+      await answerCallback(cb.id, r.rows[0] ? (action === "show" ? "Показываю" : "Скрыто") : "Не найдено", c.env, c.f);
+      if (r.rows[0] && cb.message) await editMessage(cb.message.chat.id, cb.message.message_id, `${action === "show" ? "✅ Показывается" : "🚫 Скрыта"}: ${esc(r.rows[0].title)}`, c.env, c.f);
+      return;
+    }
     if (ns !== "src" || !id) return void (await answerCallback(cb.id, undefined, c.env, c.f));
     const chat = cb.message?.chat.id ?? Number(c.env.ADMIN_TELEGRAM_ID);
     const edit = (t: string) => (cb.message ? editMessage(chat, cb.message.message_id, t, c.env, c.f) : sendMessage(chat, t, undefined, c.env, c.f));
@@ -131,10 +170,12 @@ export async function handleUpdate(u: Update, c: Ctx): Promise<void> {
   // Everything else is a public query: /events, /tomorrow, /weekend, free text, mentions.
   const adminHere = isAdmin(c.env, m.from?.id) && (m.chat.type ?? "private") === "private" && !m.from?.is_bot;
   const dlg0 = adminHere && !text.startsWith("/") ? await getState<Dialog>(c.db, `dialog:${chat}`) : null;
-  if (!adminHere || !(["/sources", "/preview", "/addevent", "/cancel"].includes(cmd) || dlg0)) {
+  if (!adminHere || !(["/sources", "/venues", "/venue", "/preview", "/addevent", "/cancel"].includes(cmd) || dlg0)) {
     return handlePublic(u as Parameters<typeof handlePublic>[0], c);
   }
   if (cmd === "/sources") return void (await sendMessage(chat, await sourcesText(c.db), undefined, c.env, c.f));
+  if (cmd === "/venues") return void (await sendMessage(chat, await venuesText(c.db, parseCity(text) ?? "parma"), undefined, c.env, c.f));
+  if (cmd === "/venue") return void (await sendMessage(chat, await venueText(c.db, text.replace(/^\/venue(@\w+)?\s*/i, "")), undefined, c.env, c.f));
   if (cmd === "/preview") {
     const out = await runDigest(c.db, "parma", { mode: "preview", env: c.env, fetchImpl: c.f, now: c.now });
     if (out.status !== "preview") await sendMessage(chat, `Превью: ${esc(out.status)}${out.reason ? ` (${esc(out.reason)})` : ""}`, undefined, c.env, c.f);

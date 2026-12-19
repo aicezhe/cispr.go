@@ -1,0 +1,32 @@
+name: events-venues-weekly
+# Weekly check of venue exhibition pages (the daily ones — Pilotta, APE, Comune — run in events-ingest) and the aggregator cross-check.
+# SCHEDULE IS OFF ON PURPOSE: uncomment `schedule` after the branch is merged and the sources have terms_checked_at.
+on:
+  # schedule:
+  #   - cron: "0 5 * * 1"   # Mondays 05:00 UTC = 06:00/07:00 Rome
+  workflow_dispatch:
+    inputs:
+      dry:
+        description: "Dry run (reports only, writes nothing)"
+        type: boolean
+        default: true
+jobs:
+  venues:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      ADMIN_TELEGRAM_ID: ${{ secrets.ADMIN_TELEGRAM_ID }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      EXTRACT_MODEL: ${{ vars.EXTRACT_MODEL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - name: Venue pages (weekly cadence)
+        run: npm run ingest -- --city parma --cadence weekly ${{ inputs.dry && '--dry' || '' }}
+      - name: Aggregator cross-check (candidates only, never published)
+        if: ${{ !inputs.dry }}
+        run: npm run crosscheck -- --city parma

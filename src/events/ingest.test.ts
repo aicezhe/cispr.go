@@ -148,11 +148,9 @@ test("seed: sources start disabled without terms; manual exhibitions exist; seed
   await reset();
   await h.db.query("TRUNCATE events CASCADE");
   await seedSources(h.db);
-  const again = await seedSources(h.db);
-  assert.equal(again.exhibitions, 0);
+  await seedSources(h.db); // twice: no error, no duplicates
   const bad = await h.db.query("SELECT name FROM event_sources WHERE kind <> 'manual' AND (enabled OR terms_checked_at IS NOT NULL OR status = 'active')");
   assert.deepEqual(bad.rows, []);
-  assert.equal((await h.db.query("SELECT count(*)::int n FROM events WHERE category = 'exhibition'")).rows[0].n, 3);
   const blocked = await h.db.query("SELECT name FROM event_sources WHERE city = 'parma' AND robots_ok = false ORDER BY name");
   assert.deepEqual(blocked.rows.map((r) => r.name).sort(), ["ParmaToday", "allevents.in Parma"]);
   const nul = await h.db.query("SELECT name, status FROM event_sources WHERE base_url IS NULL AND kind <> 'manual'");

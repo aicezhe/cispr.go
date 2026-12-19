@@ -1,0 +1,7 @@
+-- 0005 (down)
+BEGIN;
+DROP INDEX IF EXISTS events_venue_idx;
+ALTER TABLE events DROP COLUMN IF EXISTS added_by;
+ALTER TABLE events DROP COLUMN IF EXISTS venue_id;
+DROP TABLE IF EXISTS venues;
+COMMIT;
