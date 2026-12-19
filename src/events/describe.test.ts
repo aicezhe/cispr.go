@@ -22,12 +22,12 @@ const NOW = romeLocal(2026, 12, 19, 10, 0);
 const KEY = { ANTHROPIC_API_KEY: "sk-test" };
 
 // ---- pure: configuration -------------------------------------------------------------------------
-test("model: default is claude-haiku-5-5, DESCRIPTION_MODEL overrides, EXTRACT_MODEL is not used", () => {
-  assert.equal(DEFAULT_DESCRIPTION_MODEL, "claude-haiku-5-5");
-  assert.equal(descriptionModel({}), "claude-haiku-5-5");
-  assert.equal(descriptionModel({ EXTRACT_MODEL: "claude-opus-5-5" }), "claude-haiku-5-5");
+test("model: default is claude-sonnet-5-5, DESCRIPTION_MODEL overrides, EXTRACT_MODEL is not used", () => {
+  assert.equal(DEFAULT_DESCRIPTION_MODEL, "claude-sonnet-5-5");
+  assert.equal(descriptionModel({}), "claude-sonnet-5-5");
+  assert.equal(descriptionModel({ EXTRACT_MODEL: "claude-opus-5-5" }), "claude-sonnet-5-5");
   assert.equal(descriptionModel({ DESCRIPTION_MODEL: "claude-sonnet-5-5" }), "claude-sonnet-5-5");
-  assert.equal(descriptionModel({ DESCRIPTION_MODEL: "  " }), "claude-haiku-5-5");
+  assert.equal(descriptionModel({ DESCRIPTION_MODEL: "  " }), "claude-sonnet-5-5");
 });
 test("budget: DESCRIPTION_MAX_CALLS_PER_RUN defaults to 30; bad values fall back", () => {
   assert.equal(DEFAULT_MAX_CALLS, 30);
@@ -37,9 +37,11 @@ test("budget: DESCRIPTION_MAX_CALLS_PER_RUN defaults to 30; bad values fall back
   assert.equal(maxCallsPerRun({ DESCRIPTION_MAX_CALLS_PER_RUN: "abc" }), 30);
 });
 test("cost estimate uses tokens and the configurable price", () => {
-  assert.equal(estimateCostUsd({}, 1_000_000, 0), 1);
-  assert.equal(estimateCostUsd({}, 0, 1_000_000), 5);
-  assert.equal(estimateCostUsd({ DESCRIPTION_PRICE_IN: "2", DESCRIPTION_PRICE_OUT: "10" }, 500_000, 100_000), 2);
+  assert.equal(estimateCostUsd({}, 1_000_000, 0), 2); // default: Sonnet 5.5, $2 in / $10 out per million
+  assert.equal(estimateCostUsd({}, 0, 1_000_000), 10);
+  assert.equal(estimateCostUsd({ DESCRIPTION_PRICE_IN: "1", DESCRIPTION_PRICE_OUT: "5" }, 500_000, 100_000), 1); // env override
+  assert.equal(estimateCostUsd({}, 1_000_000, 1_000_000, "claude-haiku-5-5"), 0.6); // a known cheaper model, for --model comparisons
+  assert.equal(estimateCostUsd({ DESCRIPTION_PRICE_IN: "3", DESCRIPTION_PRICE_OUT: "4" }, 1_000_000, 1_000_000, "claude-haiku-5-5"), 7); // env wins over the table
 });
 
 // ---- pure: genre rules ---------------------------------------------------------------------------
@@ -168,7 +170,7 @@ test("no ANTHROPIC_API_KEY: the pass is skipped silently, nothing is fetched or 
   assert.equal(rep.descriptions, null);
 });
 
-test("writes a description: default model, temperature 0, max_tokens 300; tokens and cost land in ingestion_runs", { skip }, async () => {
+test("writes a description: default model, only the parameters Sonnet 5.5 accepts, max_tokens 300; tokens and cost land in ingestion_runs", { skip }, async () => {
   const s = await reset();
   const id = await ev(s);
   await h.db.query("INSERT INTO ingestion_runs (source_id, status, finished_at) VALUES ($1,'ok',now())", [s.id]);
@@ -179,8 +181,11 @@ test("writes a description: default model, temperature 0, max_tokens 300; tokens
   assert.equal(rep.written, 1);
   assert.equal(llm.calls.length, 1);
   const b = llm.calls[0];
-  assert.equal(b.model, "claude-haiku-5-5");
-  assert.equal(b.temperature, undefined); // Haiku 5.5 rejects non-default sampling params (HTTP 400)
+  assert.equal(b.model, "claude-sonnet-5-5");
+  // Sonnet 5.5 docs: no temperature/top_p/top_k (400), thinking:{disabled} is a 400 -> between_tools, forced tool_choice is a 400 -> auto
+  assert.deepEqual([b.temperature, b.top_p, b.top_k], [undefined, undefined, undefined]);
+  assert.deepEqual(b.thinking, { type: "between_tools" });
+  assert.deepEqual(b.tool_choice, { type: "auto" });
   assert.equal(b.max_tokens, 300);
   assert.match(JSON.stringify(b.messages), /Категория: \(нет\)\\nНазвание: Il pipistrello\\nТекст: /);
   const e = await row(id);
@@ -193,18 +198,21 @@ test("writes a description: default model, temperature 0, max_tokens 300; tokens
   const run = (await h.db.query("SELECT * FROM ingestion_runs WHERE source_id = $1", [s.id])).rows;
   assert.equal(run.length, 1); // added to the run that was just made, not a new row
   assert.deepEqual([run[0].description_calls, run[0].input_tokens, run[0].output_tokens], [1, 700, 60]);
-  assert.equal(Number(run[0].est_cost_usd), (700 * 1 + 60 * 5) / 1e6);
-  assert.deepEqual([rep.inputTokens, rep.outputTokens, rep.model], [700, 60, "claude-haiku-5-5"]);
-  assert.deepEqual(rep.details[0].model, "claude-haiku-5-5");
+  assert.equal(Number(run[0].est_cost_usd), (700 * 2 + 60 * 10) / 1e6);
+  assert.deepEqual([rep.inputTokens, rep.outputTokens, rep.model], [700, 60, "claude-sonnet-5-5"]);
+  assert.deepEqual(rep.details[0].model, "claude-sonnet-5-5");
 });
 
-test("DESCRIPTION_MODEL changes the model of the request", { skip }, async () => {
+test("DESCRIPTION_MODEL changes the model of the request (Haiku 5.5: thinking disabled, forced tool)", { skip }, async () => {
   const s = await reset();
   await ev(s);
   const w = fakeFetcher({ "https://teatro.example/pip": page("Il pipistrello") });
   const llm = fakeLlm(() => GOOD);
-  await describePass(h.db, { env: { ...KEY, DESCRIPTION_MODEL: "claude-sonnet-5-5", EXTRACT_MODEL: "claude-opus-5-5" }, fetcher: w.fetcher, f: llm.f, now: NOW });
-  assert.equal(llm.calls[0].model, "claude-sonnet-5-5");
+  await describePass(h.db, { env: { ...KEY, DESCRIPTION_MODEL: "claude-haiku-5-5", EXTRACT_MODEL: "claude-opus-5-5" }, fetcher: w.fetcher, f: llm.f, now: NOW });
+  assert.equal(llm.calls[0].model, "claude-haiku-5-5");
+  assert.deepEqual(llm.calls[0].thinking, { type: "disabled" });
+  assert.equal(llm.calls[0].tool_choice.type, "tool");
+  assert.equal(llm.calls[0].temperature, undefined);
 });
 
 test("failed validation = empty description, ONE call with the same model, no escalation, no retry", { skip }, async () => {

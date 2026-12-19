@@ -10,10 +10,11 @@ import { CLARIFICATIONS, genresInRussian, genresInSource } from "./genreMap.ts";
 import { decodeEntities, htmlToText } from "./html.ts";
 import { PROMPT_VERSION, SYSTEM, TOOL, buildMessages } from "./prompts/description.ts";
 import { normalize_title } from "./text.ts";
+import { modelParams, modelPrices } from "./llmParams.ts";
 import { createPageCache, type PageCache } from "./pageCache.ts";
 import type { City, Env } from "./types.ts";
 
-export const DEFAULT_DESCRIPTION_MODEL = "claude-haiku-5-5";
+export const DEFAULT_DESCRIPTION_MODEL = "claude-sonnet-5-5";
 export const DEFAULT_MAX_CALLS = 30;
 export const MAX_SUMMARY = 200;
 export const MAX_SOURCE_TEXT = 6000;
@@ -25,10 +26,9 @@ export const maxCallsPerRun = (env: Env) => {
   const n = Number(env.DESCRIPTION_MAX_CALLS_PER_RUN);
   return Number.isInteger(n) && n >= 0 ? n : DEFAULT_MAX_CALLS;
 };
-// Estimated price, USD per million tokens. An ESTIMATE: override with DESCRIPTION_PRICE_IN / DESCRIPTION_PRICE_OUT when the price list changes.
-export function estimateCostUsd(env: Env, inputTokens: number, outputTokens: number): number {
-  const pin = Number(env.DESCRIPTION_PRICE_IN) || 1;
-  const pout = Number(env.DESCRIPTION_PRICE_OUT) || 5;
+// Estimated price, USD per million tokens (default 2 in / 10 out, Sonnet 5.5). An ESTIMATE: override with DESCRIPTION_PRICE_IN / DESCRIPTION_PRICE_OUT (they also apply to the price step).
+export function estimateCostUsd(env: Env, inputTokens: number, outputTokens: number, model?: string): number {
+  const [pin, pout] = modelPrices(env, model);
   return (inputTokens * pin + outputTokens * pout) / 1_000_000;
 }
 
@@ -100,7 +100,7 @@ export async function callDescriptionModel(env: Env, source: string, f: typeof f
   const res = await f(`${base}/v1/messages`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY ?? "", "anthropic-version": "2023-06-01" },
-    body: JSON.stringify({ model, max_tokens: 300, thinking: { type: "disabled" }, system: SYSTEM, tools: [TOOL], tool_choice: { type: "tool", name: TOOL.name }, messages: buildMessages(source) }),
+    body: JSON.stringify({ model, max_tokens: 300, ...modelParams(model, TOOL.name), system: SYSTEM, tools: [TOOL], messages: buildMessages(source) }),
     signal: AbortSignal.timeout(60_000),
   });
   if (!res.ok) throw new Error(`Claude API HTTP ${res.status}: ${(await res.text().catch(() => "")).replace(/sk-[\w-]+/g, "sk-…").replace(/\s+/g, " ").slice(0, 300)}`);
@@ -143,7 +143,7 @@ export async function describeOne(db: Db, c: Candidate, ctx: DescribeCtx): Promi
   } catch (e) {
     return { status: "error", reason: (e as Error).message, call: { id: c.id, title: c.title, model: descriptionModel(ctx.env), input: 0, output: 0, costUsd: 0, result: "error", reason: (e as Error).message } };
   }
-  const costUsd = estimateCostUsd(ctx.env, res.usage.input, res.usage.output);
+  const costUsd = estimateCostUsd(ctx.env, res.usage.input, res.usage.output, res.model);
   const log = (result: CallLog["result"], reason?: string): CallLog => ({ id: c.id, title: c.title, model: res.model, input: res.usage.input, output: res.usage.output, costUsd, result, reason });
   const v = validateDescription(res.output, parts);
   if (!v.ok) {

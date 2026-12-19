@@ -1,4 +1,5 @@
 // npm run describe -- --city parma [--from YYYY-MM-DD] [--limit N] [--dry] [--live] [--ids a1b2c3d4,...] [--force]
+// --model <id> overrides DESCRIPTION_MODEL for this run (to compare models on the same items).
 // Default is a dry run (no model calls). --live makes the real calls (needs ANTHROPIC_API_KEY); --limit overrides DESCRIPTION_MAX_CALLS_PER_RUN.
 import { arg, flag, pool } from "./_events-env.mjs";
 import { formatBackfill, runBackfill } from "../src/events/backfill.ts";
@@ -23,7 +24,9 @@ try {
     }
   }
   if (flag("force") && !ids) console.log("note: --force only applies to ids chosen with --ids; ignored");
-  const rep = await runBackfill(db, { city, from, limit, live, force: flag("force"), ids });
+  const model = arg("model");
+  if (model !== undefined && (typeof model !== "string" || !/^claude-[\w.-]+$/.test(model))) throw new Error("--model needs a model id, e.g. --model claude-haiku-5-5");
+  const rep = await runBackfill(db, { city, from, model, limit, live, force: flag("force"), ids });
   console.log(formatBackfill(rep));
   if (!live) console.log("\nThis was a dry run. Add --live to make the calls.");
 } finally {

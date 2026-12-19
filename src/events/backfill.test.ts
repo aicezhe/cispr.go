@@ -110,7 +110,7 @@ test("live: writes grounded descriptions, prints the table, totals and tokens, l
   assert.match(text, /Alpha/);
   assert.match(text, /result: written/);
   assert.match(text, /description: Выставка работ.*\(evidence: 1\)/);
-  assert.match(text, /calls: 1 · written 1 · rejected 0 · tokens in\/out: 500\/50 · estimated cost: \$0\.0008/);
+  assert.match(text, /calls: 1 · written 1 · rejected 0 · tokens in\/out: 500\/50 · estimated cost: \$0\.0015/);
   const run = (await h.db.query("SELECT description_calls, input_tokens, output_tokens FROM ingestion_runs WHERE source_id = $1", [src.id])).rows[0];
   assert.deepEqual([run.description_calls, run.input_tokens, run.output_tokens], [1, 500, 50]);
   // a rejected one is reported with its reason
@@ -193,4 +193,15 @@ test("seed hook: runs live only with ANTHROPIC_API_KEY and without --no-describe
   assert.equal(rep?.mode, "live");
   assert.equal(rep?.written, 1);
   assert.equal(w.llm.length, 1);
+});
+
+test("--model overrides DESCRIPTION_MODEL for one run; the totals name the model", { skip }, async () => {
+  await reset();
+  await ev("Allowed");
+  const w = world({});
+  const rep = await runBackfill(h.db, { city: "parma", dry: true, now: NOW, env: { ...KEY, DESCRIPTION_MODEL: "claude-opus-5-5" }, model: "claude-haiku-5-5", fetcher: w.fetcher, f: w.f });
+  assert.equal(rep.model, "claude-haiku-5-5");
+  assert.match(formatBackfill(rep), /model claude-haiku-5-5 · calls: 0/);
+  const env = await runBackfill(h.db, { city: "parma", dry: true, now: NOW, env: { ...KEY, DESCRIPTION_MODEL: "claude-opus-5-5" }, fetcher: w.fetcher, f: w.f });
+  assert.equal(env.model, "claude-opus-5-5");
 });

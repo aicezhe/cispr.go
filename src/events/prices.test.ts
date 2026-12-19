@@ -6,6 +6,7 @@ import { priceLine, eventLine } from "./format.ts";
 import { createPageCache } from "./pageCache.ts";
 import { runPrices, formatPrices } from "./priceBackfill.ts";
 import { sourceKind } from "./priceSources.ts";
+import { modelParams } from "./llmParams.ts";
 import { DEFAULT_PRICE_MODEL, pricePass, priceMaxCalls, priceModel, recheckDays, reprice, validatePrice } from "./prices.ts";
 import { PRICE_PROMPT_VERSION } from "./prompts/price.ts";
 import { setPrice } from "./curateAdmin.ts";
@@ -22,9 +23,9 @@ const GOOD = { free: null, full: 10, reduced: 7, weekend: null, from_price: null
 
 // ---- pure ----------------------------------------------------------------------------------------
 test("config: model, calls, recheck days", () => {
-  assert.equal(DEFAULT_PRICE_MODEL, "claude-haiku-5-5");
-  assert.equal(priceModel({}), "claude-haiku-5-5");
-  assert.equal(priceModel({ PRICE_MODEL: "claude-sonnet-5-5" }), "claude-sonnet-5-5");
+  assert.equal(DEFAULT_PRICE_MODEL, "claude-sonnet-5-5");
+  assert.equal(priceModel({}), "claude-sonnet-5-5");
+  assert.equal(priceModel({ PRICE_MODEL: "claude-haiku-5-5" }), "claude-haiku-5-5");
   assert.equal(priceMaxCalls({}), 30);
   assert.equal(priceMaxCalls({ PRICE_MAX_CALLS_PER_RUN: "2" }), 2);
   assert.equal(recheckDays({}), 14);
@@ -117,7 +118,7 @@ async function ev(src: any, o: { title?: string; url?: string | null; cat?: stri
 const row = async (id: string) => (await h.db.query("SELECT * FROM events WHERE id = $1", [id])).rows[0];
 const URL1 = "https://pilotta.example/m";
 
-test("a grounded price is written with its provenance; model, temperature 0, max_tokens 400; booking fee ignored", { skip }, async () => {
+test("a grounded price is written with its provenance; Sonnet 5.5 parameters, max_tokens 400; booking fee ignored", { skip }, async () => {
   const s = await reset();
   const id = await ev(s);
   const w = web({ [URL1]: page("Gandini del Grano") });
@@ -125,7 +126,9 @@ test("a grounded price is written with its provenance; model, temperature 0, max
   const rep = await pricePass(h.db, { env: KEY, fetcher: w.fetcher, f: m.f, now: NOW });
   assert.equal(rep!.written, 1);
   const b = m.llm[0];
-  assert.deepEqual([b.model, b.temperature, b.max_tokens], ["claude-haiku-5-5", undefined, 400]);
+  assert.deepEqual([b.model, b.temperature, b.max_tokens], ["claude-sonnet-5-5", undefined, 400]);
+  assert.deepEqual([b.thinking, b.tool_choice], [{ type: "between_tools" }, { type: "auto" }]);
+  assert.equal(rep!.costUsd, (500 * 2 + 80 * 10) / 1e6); // 2 / 10 per million by default
   assert.match(b.system, /commission|booking fees/i);
   const e = await row(id);
   assert.deepEqual([e.price_type, Number(e.price_from), Number(e.price_to), Number(e.price_reduced)], ["paid", 10, 10, 7]);
@@ -289,4 +292,25 @@ test("a price a source parser wrote replaces a model price and is not overwritte
   const m = fake(() => GOOD);
   await pricePass(h.db, { env: KEY, fetcher: w.fetcher, f: m.f, now: new Date(NOW.getTime() + 20 * DAY) });
   assert.equal(m.llm.length, 0);
+});
+
+test("--model overrides the env for one run: dry-run plans and totals name the model; live requests use it", { skip }, async () => {
+  const s = await reset();
+  await ev(s);
+  const w = web({ [URL1]: page("Gandini del Grano") });
+  const m = fake(() => GOOD);
+  const dry = await runPrices(h.db, { city: "parma", env: { ...KEY, PRICE_MODEL: "claude-opus-5-5" }, model: "claude-haiku-5-5", fetcher: w.fetcher, f: m.f, now: NOW, dry: true });
+  assert.equal(dry.model, "claude-haiku-5-5");
+  assert.match(formatPrices(dry), /model claude-haiku-5-5 · calls: 0/);
+  const live = await runPrices(h.db, { city: "parma", env: KEY, model: "claude-haiku-5-5", fetcher: w.fetcher, f: m.f, now: NOW, live: true });
+  assert.equal(m.llm[0].model, "claude-haiku-5-5");
+  assert.deepEqual(m.llm[0].thinking, { type: "disabled" });
+  assert.equal(live.costUsd, (500 * 0.1 + 80 * 0.5) / 1e6);
+  assert.match(formatPrices(live), /estimated cost: \$0\.0001/);
+});
+
+test("modelParams: never a sampling parameter; Sonnet 5.5 gets between_tools + auto, unknown models get neither thinking nor a forced tool", () => {
+  assert.deepEqual(modelParams("claude-sonnet-5-5", "t"), { thinking: { type: "between_tools" }, tool_choice: { type: "auto" } });
+  assert.deepEqual(modelParams("claude-haiku-5-5", "t"), { thinking: { type: "disabled" }, tool_choice: { type: "tool", name: "t" } });
+  assert.deepEqual(modelParams("claude-opus-5-5", "t"), { tool_choice: { type: "auto" } });
 });

@@ -1,4 +1,5 @@
 // npm run prices -- --city parma [--from YYYY-MM-DD] [--limit N] [--dry] [--live] [--ids a1b2c3d4,...] [--force]
+// --model <id> overrides PRICE_MODEL for this run (to compare models on the same items).
 // Default is a dry run (no model calls). --live makes the real calls (needs ANTHROPIC_API_KEY); --limit overrides PRICE_MAX_CALLS_PER_RUN.
 import { arg, flag, pool } from "./_events-env.mjs";
 import { formatPrices, runPrices } from "../src/events/priceBackfill.ts";
@@ -23,7 +24,9 @@ try {
     }
   }
   if (flag("force") && !ids) console.log("note: --force only applies to ids chosen with --ids; ignored");
-  const rep = await runPrices(db, { city, from, limit, live, force: flag("force"), ids, notify: true });
+  const model = arg("model");
+  if (model !== undefined && (typeof model !== "string" || !/^claude-[\w.-]+$/.test(model))) throw new Error("--model needs a model id, e.g. --model claude-haiku-5-5");
+  const rep = await runPrices(db, { city, from, model, limit, live, force: flag("force"), ids, notify: true });
   console.log(formatPrices(rep));
   if (!live) console.log("\nThis was a dry run. Add --live to make the calls.");
 } finally {

@@ -13,7 +13,7 @@ export type PlanItem = {
   id: string; title: string; kind: "exhibition" | "event"; url: string | null; urlKind: "event url" | "venue exhibitions page" | null;
   state: PlanState; reason?: string; candidate?: Candidate;
 };
-export type BackfillOptions = { city: City; from?: string; limit?: number; dry?: boolean; live?: boolean; force?: boolean; ids?: string[]; env?: Env; fetcher?: Fetcher; f?: typeof fetch; now?: Date };
+export type BackfillOptions = { model?: string; city: City; from?: string; limit?: number; dry?: boolean; live?: boolean; force?: boolean; ids?: string[]; env?: Env; fetcher?: Fetcher; f?: typeof fetch; now?: Date };
 export type ItemResult = PlanItem & { result: string; description?: string; evidenceCount?: number; input?: number; output?: number };
 export type BackfillReport = {
   mode: "dry" | "live"; city: City; from: string; limit: number; model: string; promptVersion: string; items: ItemResult[]; alreadyDescribed: number;
@@ -72,7 +72,7 @@ export async function planBackfill(db: Db, o: BackfillOptions): Promise<{ items:
 }
 
 export async function runBackfill(db: Db, o: BackfillOptions): Promise<BackfillReport> {
-  const env = o.env ?? process.env;
+  const env = o.model ? { ...(o.env ?? process.env), DESCRIPTION_MODEL: o.model } : (o.env ?? process.env); // --model beats the env for this run
   const now = o.now ?? new Date();
   const live = !!o.live && !o.dry;
   const limit = o.limit ?? maxCallsPerRun(env);
@@ -128,7 +128,7 @@ export function formatBackfill(r: BackfillReport): string {
   out.push("");
   out.push(`items listed: ${r.items.length} (already described, not listed: ${r.alreadyDescribed})`);
   out.push(`  ${r.mode === "live" ? "processed" : "would process"}: ${count((i) => i.state === "candidate" && !/^not processed/.test(i.result))}; no url: ${count((i) => i.result === "no url")}; robots: ${count((i) => /^robots/.test(i.result))}; manual/user description: ${count((i) => /description present/.test(i.result))}; recently tried: ${count((i) => /^tried on/.test(i.result))}`);
-  out.push(`calls: ${r.mode === "live" ? r.calls : `0 (would make ${r.calls})`}${r.capped ? " (limit reached)" : ""} · written ${r.written} · rejected ${r.rejected} · tokens in/out: ${r.inputTokens}/${r.outputTokens} · estimated cost: $${r.costUsd.toFixed(4)} (an estimate)`);
+  out.push(`model ${r.model} · calls: ${r.mode === "live" ? r.calls : `0 (would make ${r.calls})`}${r.capped ? " (limit reached)" : ""} · written ${r.written} · rejected ${r.rejected} · tokens in/out: ${r.inputTokens}/${r.outputTokens} · estimated cost: $${r.costUsd.toFixed(4)} (an estimate)`);
   return out.join("\n");
 }
 

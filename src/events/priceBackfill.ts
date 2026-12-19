@@ -12,7 +12,7 @@ import { parseDay, romeDate, startOfRomeDay } from "./time.ts";
 import type { City, Env } from "./types.ts";
 
 export type PricePlanItem = { id: string; title: string; kind: "exhibition" | "event"; pages: PricePage[]; state: "candidate" | "skip"; reason?: string; candidate?: PriceCandidate };
-export type PriceBackfillOptions = { city: City; from?: string; limit?: number; dry?: boolean; live?: boolean; force?: boolean; ids?: string[]; env?: Env; fetcher?: Fetcher; f?: typeof fetch; now?: Date; notify?: boolean };
+export type PriceBackfillOptions = { model?: string; city: City; from?: string; limit?: number; dry?: boolean; live?: boolean; force?: boolean; ids?: string[]; env?: Env; fetcher?: Fetcher; f?: typeof fetch; now?: Date; notify?: boolean };
 export type PriceItemResult = PricePlanItem & { result: string; parsed?: string; evidenceCount?: number; usedUrl?: string; usedKind?: string };
 export type PriceBackfillReport = PriceReport & { mode: "dry" | "live"; city: City; from: string; limit: number; items: PriceItemResult[]; alreadyPriced: number };
 
@@ -59,7 +59,7 @@ export async function planPrices(db: Db, o: PriceBackfillOptions & { fetcher: Fe
 }
 
 export async function runPrices(db: Db, o: PriceBackfillOptions): Promise<PriceBackfillReport> {
-  const env = o.env ?? process.env;
+  const env = o.model ? { ...(o.env ?? process.env), PRICE_MODEL: o.model } : (o.env ?? process.env); // --model beats the env for this run
   const now = o.now ?? new Date();
   const live = !!o.live && !o.dry;
   const limit = o.limit ?? priceMaxCalls(env);
@@ -114,7 +114,7 @@ export function formatPrices(r: PriceBackfillReport): string {
   out.push("");
   out.push(`items listed: ${r.items.length} (already priced by hand or by a source parser, not listed: ${r.alreadyPriced})`);
   out.push(`  ${r.mode === "live" ? "processed" : "would process"}: ${count((i) => i.state === "candidate" && !/^not processed/.test(i.result))}; no usable url: ${count((i) => i.result === "no url")}; robots: ${count((i) => /^robots/.test(i.result))}; recently checked: ${count((i) => /^checked on/.test(i.result))}`);
-  out.push(`calls: ${r.mode === "live" ? r.calls : `0 (would make up to ${r.calls})`}${r.capped ? " (limit reached)" : ""} · written ${r.written} · rejected ${r.rejected} · no price ${r.none} · tokens in/out: ${r.inputTokens}/${r.outputTokens} · estimated cost: $${r.costUsd.toFixed(4)} (an estimate)`);
+  out.push(`model ${r.model} · calls: ${r.mode === "live" ? r.calls : `0 (would make up to ${r.calls})`}${r.capped ? " (limit reached)" : ""} · written ${r.written} · rejected ${r.rejected} · no price ${r.none} · tokens in/out: ${r.inputTokens}/${r.outputTokens} · estimated cost: $${r.costUsd.toFixed(4)} (an estimate)`);
   for (const c of r.changes) out.push(c);
   return out.join("\n");
 }

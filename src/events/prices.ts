@@ -12,11 +12,12 @@ import { priceLabel } from "./format.ts";
 import { KIND_RANK, sourceKind, type PriceSourceKind } from "./priceSources.ts";
 import { PRICE_PROMPT_VERSION, SYSTEM, TOOL, buildMessages } from "./prompts/price.ts";
 import { sendAdmin } from "./tg.ts";
+import { modelParams } from "./llmParams.ts";
 import { normalize_title } from "./text.ts";
 import type { City, Env } from "./types.ts";
 
 export { PRICE_PROMPT_VERSION };
-export const DEFAULT_PRICE_MODEL = "claude-haiku-5-5";
+export const DEFAULT_PRICE_MODEL = "claude-sonnet-5-5";
 export const DEFAULT_PRICE_MAX_CALLS = 30;
 export const DEFAULT_RECHECK_DAYS = 14;
 export const MAX_PRICE = 1000;
@@ -94,7 +95,7 @@ export async function callPriceModel(env: Env, title: string, text: string, f: t
   const res = await f(`${base}/v1/messages`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY ?? "", "anthropic-version": "2023-06-01" },
-    body: JSON.stringify({ model, max_tokens: 400, thinking: { type: "disabled" }, system: SYSTEM, tools: [TOOL], tool_choice: { type: "tool", name: TOOL.name }, messages: buildMessages(title, text) }),
+    body: JSON.stringify({ model, max_tokens: 400, ...modelParams(model, TOOL.name), system: SYSTEM, tools: [TOOL], messages: buildMessages(title, text) }),
     signal: AbortSignal.timeout(60_000),
   });
   if (!res.ok) throw new Error(`Claude API HTTP ${res.status}: ${(await res.text().catch(() => "")).replace(/sk-[\w-]+/g, "sk-…").replace(/\s+/g, " ").slice(0, 300)}`);
@@ -188,7 +189,7 @@ export async function repriceOne(db: Db, c: PriceCandidate, ctx: PriceCtx): Prom
       const call: PriceCall = { id: c.id, title: c.title, url: p.url, kind: p.kind, model: priceModel(ctx.env), input: 0, output: 0, costUsd: 0, result: "error", reason: (e as Error).message };
       return { status: "error", reason: (e as Error).message, calls: [...calls, call] };
     }
-    const costUsd = estimateCostUsd(ctx.env, res.usage.input, res.usage.output);
+    const costUsd = estimateCostUsd(ctx.env, res.usage.input, res.usage.output, res.model);
     const log = (result: PriceCall["result"], reason?: string): PriceCall => ({ id: c.id, title: c.title, url: p.url, kind: p.kind, model: res.model, input: res.usage.input, output: res.usage.output, costUsd, result, reason });
     const v = validatePrice(res.output, pg.text);
     if (v.kind !== "price") {
