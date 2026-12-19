@@ -63,7 +63,7 @@ async function drive(user: number, type: SuggestType, answers: Answers, tg = fak
 
 const COMMON = { name: "Locale di Prova", address: "Via Garibaldi 12" };
 const CASES: { type: SuggestType; answers: Answers; order: string[]; required: string[] }[] = [
-  { type: "cafe", answers: { ...COMMON, tier: "2", format: ["coffee", "breakfast"], link: "https://example.com/cafe?utm_source=x&id=3", note: "Тихо и уютно" }, order: ["name", "address", "tier", "format", "link", "note"], required: ["name", "address", "tier", "format"] },
+  { type: "cafe", answers: { ...COMMON, group: "coffee", kind: "coffee", tier: "2", format: ["coffee", "breakfast"], link: "https://example.com/cafe?utm_source=x&id=3", note: "Тихо и уютно" }, order: ["name", "address", "group", "kind", "format", "tier", "link", "note"], required: ["name", "address", "group", "kind", "format", "tier"] },
   { type: "theater", answers: { ...COMMON, kind: "museum", price: "12 €, льготный 8 €", link: "https://example.com/museo" }, order: ["name", "address", "kind", "price", "link", "note"], required: ["name", "address", "kind"] },
   { type: "walk", answers: { ...COMMON, kind: "park", start: "Ingresso principale", duration: "60", link: "skip" }, order: ["name", "address", "kind", "start", "duration", "link", "note"], required: ["name", "address", "kind", "start", "duration"] },
   { type: "cinema", answers: { ...COMMON, kind: "cinema", format: "original", price: "8 €", link: "https://example.com/cinema" }, order: ["name", "address", "kind", "format", "price", "link", "note"], required: ["name", "address", "kind", "format"] },
@@ -141,7 +141,7 @@ for (const c of CASES) {
 // ---------------------------------------------------------------- moderation -> venue / exhibition
 test("approval creates a venue per type (museum / theatre / permanent_place), marked as user's; rejection removes it", { skip }, async () => {
   await reset();
-  const want: Record<string, string> = { cafe: "permanent_place", walk: "permanent_place", cinema: "permanent_place", board_games: "permanent_place", sport: "permanent_place" };
+  const want: Record<string, string> = { cafe: "cafe", walk: "permanent_place", cinema: "permanent_place", board_games: "permanent_place", sport: "permanent_place" };
   let n = 0;
   for (const c of CASES.filter((x) => x.type !== "theater")) {
     const { tg } = await drive(200 + n, c.type, { ...c.answers, name: `Posto ${c.type}` });
@@ -253,9 +253,11 @@ test("flow: the city comes from the default city of the user's prefs; names/note
   await handleUpdate(cbq(600, "sg:t:cafe") as any, ctx);
   await handleUpdate(msg(600, "Rock & Roll 5<6") as any, ctx);
   await handleUpdate(msg(600, "Via X 1") as any, ctx);
-  await handleUpdate(cbq(600, "sg:o:0") as any, ctx);
+  await handleUpdate(cbq(600, "sg:o:0") as any, ctx); // group
+  await handleUpdate(cbq(600, "sg:o:0") as any, ctx); // kind
   await handleUpdate(cbq(600, "sg:m:0") as any, ctx);
   await handleUpdate(cbq(600, "sg:md") as any, ctx);
+  await handleUpdate(cbq(600, "sg:o:0") as any, ctx); // tier
   await handleUpdate(cbq(600, "sg:s") as any, ctx);
   await handleUpdate(cbq(600, "sg:s") as any, ctx);
   const t = tg.edits().at(-1)!.body.text as string;

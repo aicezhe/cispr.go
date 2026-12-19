@@ -4,7 +4,7 @@
 //  - all choices live in app_state under the message that carries the buttons (fl:<chat>:<message id>), so an old message
 //    or an expired state answers "Меню устарело, нажми /events"
 // Callback data (all < 64 bytes):  f:c:<city>  f:d:<today|tomorrow|weekend|week|cal|YYYY-MM-DD>  f:m:<YYYY-MM>  f:t:<all|type>
-//                                  f:b:<c|d|t>  f:sg  f:new  f:x
+//                                  f:b:<c|d|t>  f:g:<group|all|b>  f:p  f:sg  f:new  f:x
 import { MONTHS, WEEKDAYS, canShift, dayState, monthGrid, parseKey, shiftMonth } from "../lib/calendar.ts";
 import { getState, setState, type Db, type Queryable } from "./db.ts";
 import { HELP_TEXT, allowQuery, answerDay } from "./answer.ts";
@@ -14,6 +14,7 @@ import { handleSuggestCommand } from "./suggest.ts";
 import { answerCallback, editMessage, sendMessage, type Button } from "./tg.ts";
 import { romeDate } from "./time.ts";
 import { SUBMIT_TYPES, isActivityId } from "./typeMap.ts";
+import { isGroupKey, placesView, type PlacesView } from "../places/list.ts";
 import { editPlain, sendPlain, tg } from "./tg.ts";
 import { scrub } from "./guard.ts";
 import { CITIES, type City, type Env } from "./types.ts";
@@ -23,7 +24,7 @@ const TTL_MS = 30 * 60_000;
 export const STALE = "Меню устарело, нажми /events";
 
 export type Ctx = { db: Db; env: Env; f?: typeof fetch; now?: Date };
-export type FlowState = { city: City | null; day: Day | null; type: TypeChoice | null; cal: string | null; at: number; page?: number };
+export type FlowState = { city: City | null; day: Day | null; type: TypeChoice | null; cal: string | null; at: number; page?: number; group?: string | null };
 type CbMsg = { chat: { id: number }; message_id: number };
 type Cb = { id: string; from: { id: number; is_bot?: boolean }; data?: string; message?: CbMsg };
 type Msg = { chat: { id: number; type?: string }; from?: { id: number; is_bot?: boolean }; sender_chat?: unknown; text?: string; message_id?: number };
@@ -99,6 +100,13 @@ export function screenFor(st: FlowState, pref: City | null, today: string): { vi
   return { view: "result", text: "", buttons: [] };
 }
 
+// Types whose answer is a list of places (venues) instead of events: cafés. A city without such places falls back to the events/meetups answer.
+const PLACE_TYPES = ["cafe"];
+async function placesFor(c: Ctx, st: FlowState): Promise<PlacesView | null> {
+  if (!st.city || !st.type || !PLACE_TYPES.includes(st.type)) return null;
+  return placesView(c.db, st.city, st.type as "cafe", st.group ?? null, st.page ?? 0, c.env);
+}
+
 // ---- rendering: edits the message that carries the menu; a long result goes out as several messages, the last one holds the buttons
 async function show(c: Ctx, chat: number, mid: number | null, st: FlowState, userId: number): Promise<void> {
   const now = nowOf(c);
@@ -108,7 +116,11 @@ async function show(c: Ctx, chat: number, mid: number | null, st: FlowState, use
   let messages: string[];
   let buttons: Button[][];
   const s = screenFor(st, pref, today);
-  if (s.view === "result") {
+  const places = s.view === "result" ? await placesFor(c, st) : null;
+  if (places) {
+    messages = places.messages;
+    buttons = places.buttons;
+  } else if (s.view === "result") {
     const a = await answerDay(c.db, st.city!, st.day!, c.env, today, st.type, st.page ?? 0);
     messages = a.messages;
     buttons = a.buttons;
@@ -182,7 +194,8 @@ export async function handleFlowCallback(cb: Cb, c: Ctx): Promise<void> {
     if (!st.city || !st.day) return void (await ack(STALE));
     await ack();
     st.page = (st.page ?? 0) + 1;
-    const a = await answerDay(c.db, st.city, st.day, c.env, today, st.type, st.page);
+    const pl = await placesFor(c, st);
+    const a = pl ?? (await answerDay(c.db, st.city, st.day, c.env, today, st.type, st.page));
     await tg("editMessageReplyMarkup", { chat_id: chat, message_id: mid, reply_markup: { inline_keyboard: [] } }, c.env, c.f);
     let carrier = mid;
     for (let i = 0; i < a.messages.length; i++) {
@@ -225,6 +238,9 @@ export async function handleFlowCallback(cb: Cb, c: Ctx): Promise<void> {
     st.cal = val;
   } else if (kind === "t" && (val === "all" || isActivityId(val))) {
     st.type = val as TypeChoice;
+    st.group = null;
+  } else if (kind === "g" && st.type && isActivityId(st.type) && isGroupKey(st.type, val ?? "", c.env)) {
+    st.group = val === "b" ? null : val; // the group step comes back with [‹ К разделам]; the page restarts (st.page = 0 above)
   } else if (kind === "b" && (val === "c" || val === "d" || val === "t")) {
     // one step back: that choice is cleared, the other two stay
     if (val === "c") st.city = null;
@@ -232,7 +248,8 @@ export async function handleFlowCallback(cb: Cb, c: Ctx): Promise<void> {
       st.day = null;
       st.cal = null;
     }
-    if (val === "t") st.type = null;
+    if (val === "t") { st.type = null; st.group = null; }
+    if (val === "c") st.group = null;
   } else return void (await ack());
   await ack();
   await show(c, chat, mid, st, cb.from.id);

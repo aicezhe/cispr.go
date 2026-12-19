@@ -15,7 +15,7 @@ export const SUBMIT_TYPES: { id: ActivityId; label: string; category: Category }
 ];
 
 // A venue of this type (venues.type) is shown and filtered under this activity of the app (club -> «Клуб» 🪩).
-export const VENUE_TYPE_ACTIVITY: Record<string, ActivityId> = { club: "club" };
+export const VENUE_TYPE_ACTIVITY: Record<string, ActivityId> = { club: "club", cafe: "cafe" };
 export const activityForVenueType = (venueType: string | null | undefined): ActivityId | null => (venueType ? VENUE_TYPE_ACTIVITY[venueType] ?? null : null);
 
 export const isActivityId = (v: unknown): v is ActivityId => SUBMIT_TYPES.some((t) => t.id === v);
