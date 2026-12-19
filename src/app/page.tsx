@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { formatWhen, meetupTitle } from "@/lib/data";
+import { formatWhen, meetupPlace, meetupTitle } from "@/lib/data";
 import { useMe, useStore } from "@/lib/store";
 import { revealProps } from "@/lib/motion";
 import { Icon } from "@/components/Icon";
@@ -56,7 +56,7 @@ export default function Home() {
                 <Icon name="clock" size={16} className="shrink-0 text-gold" /> {formatWhen(next.scheduledAt)}
               </p>
               <p className="mt-1.5 flex items-center gap-2 text-sm text-cream/70">
-                <Icon name="pin" size={16} className="shrink-0 text-gold" /> <span className="truncate">{next.place.name}</span>
+                <Icon name="pin" size={16} className="shrink-0 text-gold" /> <span className="truncate">Место встречи: {meetupPlace(next)}</span>
               </p>
               <Icon name="arrow" className="absolute bottom-8 right-7 text-gold" />
             </Link>

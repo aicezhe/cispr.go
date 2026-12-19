@@ -13,7 +13,7 @@ import { Icon } from "@/components/Icon";
 import { DatePickerSheet } from "@/components/DatePickerSheet";
 import { Button, Header, Option, WizardProgress } from "@/components/ui";
 
-const TITLES = ["Какая встреча?", "Детали встречи", "Всё верно?"];
+const TITLES = ["Чем займёмся", "Детали встречи", "Всё верно?"];
 const inputCls = "w-full rounded-2xl border border-line bg-cream px-4 text-sm outline-none placeholder:text-muted focus:border-navy";
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
@@ -144,7 +144,7 @@ export default function Create() {
         {/* 2. Settings */}
         {step === 1 && activity && (
           <div className="space-y-6">
-            <Field label="Место">
+            <Field label="Место встречи">
               <input
                 value={place}
                 onChange={(e) => setPlace(e.target.value)}
@@ -155,7 +155,7 @@ export default function Create() {
                 }}
                 maxLength={MAX_PLACE_LENGTH}
                 enterKeyHint="done"
-                placeholder="Например, Parco Ducale или кафе рядом с Пилоттой"
+                placeholder="Например: у входа в парк Дучи, кафе Pascucci"
                 className={`${inputCls} h-12`}
               />
             </Field>
@@ -210,7 +210,7 @@ export default function Create() {
           <div className="space-y-5">
             <div className="divide-y divide-line rounded-3xl border border-line bg-cream">
               <ReviewRow icon={activity} label="Тип" value={activityLabel(activity)} />
-              <ReviewRow icon="pin" label="Место" value={placeName} />
+              <ReviewRow icon="pin" label="Место встречи" value={placeName} />
               <ReviewRow icon="clock" label="Когда" value={iso ? formatWhen(iso) : ""} />
               <ReviewRow icon="users" label="Группа" value={min === max ? peopleLabel(max) : `от ${min} до ${max} человек`} />
               {title.trim() && <ReviewRow icon="calendar" label="Название" value={title.trim()} />}

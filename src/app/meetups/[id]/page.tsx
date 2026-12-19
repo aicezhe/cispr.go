@@ -2,7 +2,7 @@
 
 import { use, useEffect, useState } from "react";
 import Link from "next/link";
-import { Meetup, activityLabel, formatWhen, isUpcoming, meetupTitle, seatsFree, seatsTaken } from "@/lib/data";
+import { Meetup, activityLabel, formatWhen, isUpcoming, meetupPlace, meetupTitle, seatsFree, seatsTaken } from "@/lib/data";
 import { api, useApi, ApiError } from "@/lib/api";
 import { useStore } from "@/lib/store";
 import { haptic } from "@/lib/telegram";
@@ -107,7 +107,7 @@ export default function MeetupPage({ params }: { params: Promise<{ id: string }>
 
         <div className="divide-y divide-line rounded-3xl border border-line bg-cream">
           <Row icon="clock" label="Когда" value={formatWhen(m.scheduledAt)} />
-          <Row icon="pin" label="Где" value={m.place.name} sub={m.place.address ?? undefined} href={m.place.website ?? undefined} />
+          <Row icon="pin" label="Место встречи" value={meetupPlace(m)} sub={m.place.address ?? undefined} href={m.place.website ?? undefined} />
           <Row
             icon="users"
             label="Группа"
