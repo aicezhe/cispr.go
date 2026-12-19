@@ -15,11 +15,16 @@ export async function materialize(q: Queryable, eventId: string): Promise<string
   const d = e.suggest_data as Record<string, unknown>;
   if (isExhibitionKind({ ...d, type: e.suggest_kind })) return null;
   const s = SCHEMAS[e.suggest_kind as SuggestType];
-  const venueType = (s.kindField && s.venueTypeByKind?.[String(d[s.kindField])]) || "permanent_place";
+  const venueType = (s.kindField && s.venueTypeByKind?.[String(d[s.kindField])]) || s.venueType || "permanent_place";
   await q.query(
     `INSERT INTO venues (city, name, type, address, website, suggested_by) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (city, name) DO NOTHING`,
     [e.city, e.title, venueType, e.address, e.url, e.submitted_by_telegram_id],
   );
+  if (venueType === "walk") {
+    // the walk's own kinds -> the venue kinds of the walk list; where it starts is the «start» answer; walks are free
+    const kind = ({ park: "park", embankment: "canal", center: "square", outskirts: "route" } as Record<string, string>)[String(d.kind)] ?? null;
+    await q.query("UPDATE venues SET kind_detail = $3, start_point = $4, free = true WHERE city = $1 AND name = $2 AND type = 'walk' AND suggested_by IS NOT NULL", [e.city, e.title, kind, (d.start as string | undefined) ?? null]);
+  }
   const v = (await q.query("SELECT id FROM venues WHERE city = $1 AND name = $2", [e.city, e.title])).rows[0];
   if (v) await q.query("UPDATE events SET venue_id = $2 WHERE id = $1", [eventId, v.id]);
   return v?.id ?? null;

@@ -5,6 +5,9 @@ import { getState, inTx, setState } from "./db.ts";
 import { approveSource, confirmTerms, rejectSource } from "./discovery.ts";
 import { runDigest } from "./digest.ts";
 import { clubCard, esc, splitLines } from "./format.ts";
+import { parseAddWalk, upsertWalk } from "./walks.ts";
+import { countGroups, groupOf } from "../places/groups.ts";
+import { loadWalks, walkCardHtml } from "../places/walks.ts";
 import { KIND_LABEL, parseAddVenue, upsertClub, type KindDetail } from "./clubs.ts";
 import { upsertBatch } from "./ingest.ts";
 import { normalizeItem } from "./normalize.ts";
@@ -49,7 +52,7 @@ export async function venuesText(db: Db, city: City): Promise<string> {
   const r = await db.query(
     `SELECT v.id, v.name, v.parent_venue_id, v.website, v.outside_city, s.status, s.enabled, s.terms_checked_at, s.last_run_at, s.last_run_status,
             (SELECT count(*)::int FROM events e WHERE e.venue_id = v.id AND e.category = 'exhibition' AND e.status = 'ok' AND COALESCE(e.end_at, e.start_at) >= now() AND e.start_at <= now()) AS active_n
-     FROM venues v LEFT JOIN event_sources s ON s.id = v.source_id WHERE v.city = $1 AND v.type <> 'club' ORDER BY (v.parent_venue_id IS NOT NULL), v.name`,
+     FROM venues v LEFT JOIN event_sources s ON s.id = v.source_id WHERE v.city = $1 AND v.type NOT IN ('club', 'walk') ORDER BY (v.parent_venue_id IS NOT NULL), v.name`,
     [city],
   );
   if (!r.rows.length) return `Площадок (${city}) нет. Запустите npm run events:seed.`;
@@ -67,7 +70,24 @@ export async function clubsText(db: Db, city: City): Promise<string[]> {
   const cards = r.rows.map((v) => clubCard({ ...v, kind_label: v.kind_detail ? KIND_LABEL[v.kind_detail as KindDetail] ?? v.kind_detail : null }));
   return splitLines([`<b>Клубы · ${esc(city)}: ${r.rows.length}</b>`, ...cards.flatMap((c) => ["", c])]);
 }
+/** /venues walks <city>: counts per group, then the walking places and churches as cards. */
+export async function walksText(db: Db, city: City, env: Env = {}): Promise<string[]> {
+  const list = await loadWalks(db, city);
+  if (!list.length) return [`Мест для прогулок (${city}) нет. Запустите npm run events:seed или добавьте: /addvenue Название | старт | - | walk:park`];
+  const counts = countGroups("walk", list.map((w) => w.kind_detail), env);
+  const noStart = list.filter((w) => !w.start_point);
+  const head = [`<b>Прогулки · ${esc(city)}: ${list.length}</b>`, ...counts.map((c) => `${c.group.emoji} ${esc(c.group.label)}: ${c.count}`), `Без стартовой точки: ${noStart.length}`];
+  const body = counts.flatMap((c) => ["", `<b>${c.group.emoji} ${esc(c.group.label)}</b>`, ...list.filter((w) => groupOf("walk", w.kind_detail, env).key === c.group.key).flatMap((w) => [walkCardHtml(w, city, env), ""]).slice(0, -1)]);
+  return splitLines([...head, ...body]);
+}
 export async function addVenueReply(db: Db, text: string): Promise<string> {
+  const wk = parseAddWalk(text);
+  if (wk) {
+    if (!wk.ok) return esc(wk.error);
+    const r = await upsertWalk(db, wk.city, wk.walk);
+    if (r.action === "skipped") return `Не добавлено: «${esc(r.matched ?? "")}» уже есть (${esc(r.reason ?? "")}).`;
+    return `${r.action === "created" ? "Добавлено" : r.action === "updated" ? "Обновлено" : "Уже есть, без изменений"}: ${esc(wk.walk.name)} (${wk.city}, прогулка)`;
+  }
   const p = parseAddVenue(text);
   if (!p.ok) return esc(p.error);
   const r = await upsertClub(db, p.city, p.club);
@@ -219,6 +239,7 @@ async function dispatchUpdate(u: Update, c: Ctx): Promise<void> {
   if ((DESCRIBE_COMMANDS as readonly string[]).includes(cmd)) return void (await sendMessage(chat, await describeAdminReply(cmd, text, { db: c.db, env: c.env, now: c.now, f: c.f }), undefined, c.env, c.f));
   if (cmd === "/sources") return void (await sendMessage(chat, await sourcesText(c.db), undefined, c.env, c.f));
   if (cmd === "/addvenue") return void (await sendMessage(chat, await addVenueReply(c.db, text), undefined, c.env, c.f));
+  if (cmd === "/venues" && /\bwalks?\b|прогулк/i.test(text)) { for (const part of await walksText(c.db, parseCity(text) ?? "parma", c.env)) await sendMessage(chat, part, undefined, c.env, c.f); return; }
   if (cmd === "/venues" && /\bclubs?\b|клуб/i.test(text)) { for (const part of await clubsText(c.db, parseCity(text) ?? "parma")) await sendMessage(chat, part, undefined, c.env, c.f); return; }
   if (cmd === "/venues") return void (await sendMessage(chat, await venuesText(c.db, parseCity(text) ?? "parma"), undefined, c.env, c.f));
   if (cmd === "/venue") return void (await sendMessage(chat, await venueText(c.db, text.replace(/^\/venue(@\w+)?\s*/i, "")), undefined, c.env, c.f));

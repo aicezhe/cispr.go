@@ -1,0 +1,27 @@
+{
+ "city": "bologna",
+ "venues": [
+  { "name": "Portico di San Luca", "kind_detail": "route", "start_point": "Porta Saragozza" },
+  { "name": "Giardini Margherita", "kind_detail": "park", "start_point": null },
+  { "name": "Parco di Villa Ghigi", "kind_detail": "park", "start_point": "Porta San Mamolo" },
+  { "name": "Parco della Chiusa", "kind_detail": "park", "start_point": "Casalecchio di Reno" },
+  { "name": "Parco San Pellegrino", "kind_detail": "park", "start_point": null },
+  { "name": "Orto Botanico", "kind_detail": "park", "start_point": null },
+  { "name": "Parco della Montagnola", "kind_detail": "park", "start_point": null },
+  { "name": "Parco di Villa Angeletti", "kind_detail": "canal", "start_point": "Canale Navile" },
+  { "name": "Piazza Santo Stefano", "kind_detail": "square", "start_point": null },
+  { "name": "Finestrella di Via Piella", "kind_detail": "viewpoint", "start_point": "Via Piella" },
+  { "name": "Basilica di San Petronio", "kind_detail": "church", "start_point": "Piazza Maggiore" },
+  { "name": "Cattedrale di San Pietro", "kind_detail": "church", "start_point": "Via dell'Indipendenza 7" },
+  { "name": "Basilica di Santo Stefano — Sette Chiese", "kind_detail": "church", "start_point": "Via Santo Stefano 24" },
+  { "name": "Basilica di San Domenico", "kind_detail": "church", "start_point": "Piazza San Domenico" },
+  { "name": "Santa Maria della Vita", "kind_detail": "church", "start_point": "Via Clavature 10" },
+  { "name": "Santa Maria dei Servi", "kind_detail": "church", "start_point": "Strada Maggiore 43" },
+  { "name": "Chiesa del Corpus Domini", "kind_detail": "church", "start_point": "Via Tagliapietre 21" },
+  { "name": "Chiesa dei Santi Vitale e Agricola in Arena", "kind_detail": "church", "start_point": "Via S. Vitale 50" },
+  { "name": "Basilica di San Giacomo Maggiore", "kind_detail": "church", "start_point": "Via Zamboni" },
+  { "name": "Basilica di San Francesco", "kind_detail": "church", "start_point": null },
+  { "name": "Complesso di San Michele in Bosco", "kind_detail": "church", "start_point": null },
+  { "name": "Santuario della Madonna di San Luca", "kind_detail": "church", "start_point": "Colle della Guardia" }
+ ]
+}

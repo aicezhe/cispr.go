@@ -4,6 +4,7 @@ import { seedSources } from "../src/events/seed.ts";
 import { seedVenues } from "../src/events/venues.ts";
 import { seedClubs } from "../src/events/clubs.ts";
 import { existsSync } from "node:fs";
+import { seedAllWalks } from "../src/events/walks.ts";
 import { formatBackfill, seedDescribeStep } from "../src/events/backfill.ts";
 import { formatPrices, seedPriceStep } from "../src/events/priceBackfill.ts";
 
@@ -33,6 +34,11 @@ try {
     console.log(`clubs ${city}:`, { total: c.total, created: c.created, updated: c.updated, unchanged: c.unchanged }, c.merged.length ? { merged: c.merged } : "", c.conflicts.length ? { conflicts: c.conflicts } : "");
   }
   const tot = await db.query("SELECT city, count(*)::int AS clubs FROM venues WHERE type = 'club' GROUP BY city ORDER BY city");
+  for (const [city, c] of Object.entries(await seedAllWalks(db, new URL("../data/", import.meta.url).pathname))) {
+    console.log(`walks ${city}:`, { total: c.total, created: c.created, updated: c.updated, unchanged: c.unchanged }, c.skipped.length ? { skipped: c.skipped } : "");
+  }
+  const walks = await db.query("SELECT city, count(*) FILTER (WHERE kind_detail <> 'church')::int AS walks, count(*) FILTER (WHERE kind_detail = 'church')::int AS churches FROM venues WHERE type = 'walk' GROUP BY city ORDER BY city");
+  console.log("walks per city:", Object.fromEntries(walks.rows.map((r) => [r.city, { walks: r.walks, churches: r.churches }])));
   console.log("clubs per city:", Object.fromEntries(tot.rows.map((r) => [r.city, r.clubs])));
 } finally {
   await db.end();
