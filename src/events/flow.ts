@@ -14,6 +14,8 @@ import { handleSuggestCommand } from "./suggest.ts";
 import { answerCallback, editMessage, sendMessage, type Button } from "./tg.ts";
 import { romeDate } from "./time.ts";
 import { SUBMIT_TYPES, isActivityId } from "./typeMap.ts";
+import { editPlain, sendPlain } from "./tg.ts";
+import { scrub } from "./guard.ts";
 import { CITIES, type City, type Env } from "./types.ts";
 
 export const FLOW_DAYS_AHEAD = 60; // the date picker offers today .. today + 60 days
@@ -113,14 +115,30 @@ async function show(c: Ctx, chat: number, mid: number | null, st: FlowState, use
   let carrier = mid;
   for (let i = 0; i < messages.length; i++) {
     const btn = i === last ? buttons : undefined;
+    // Telegram's refusals are never silent: logged with the reason, then retried as plain text (no HTML, no URL buttons).
+    const send = async () => {
+      let sent = await sendMessage(chat, messages[i], btn, c.env, c.f);
+      if (!sent.ok) {
+        console.error(scrub(`[bot] flow sendMessage rejected by Telegram (${sent.code}): ${sent.description}; retrying as plain text`, c.env));
+        sent = await sendPlain(chat, messages[i], btn, c.env, c.f);
+        if (!sent.ok) console.error(scrub(`[bot] flow plain sendMessage also rejected (${sent.code}): ${sent.description}`, c.env));
+      }
+      return sent;
+    };
     if (i === 0 && mid) {
-      const r = await editMessage(chat, mid, messages[0], c.env, c.f, btn); // "message is not modified" is harmless
+      let r = await editMessage(chat, mid, messages[0], c.env, c.f, btn); // "message is not modified" is harmless
       if (!r.ok && !/not modified/i.test(r.description)) {
-        const sent = await sendMessage(chat, messages[0], btn, c.env, c.f);
+        console.error(scrub(`[bot] flow editMessageText rejected by Telegram (${r.code}): ${r.description}; retrying as plain text`, c.env));
+        r = await editPlain(chat, mid, messages[0], c.env, c.f, btn);
+      }
+      if (r.ok || /not modified/i.test(r.description)) {
+        if (i === last) carrier = mid;
+      } else {
+        const sent = await send();
         if (sent.ok && i === last) carrier = sent.result.message_id;
-      } else if (i === last) carrier = mid;
+      }
     } else {
-      const sent = await sendMessage(chat, messages[i], btn, c.env, c.f);
+      const sent = await send();
       if (sent.ok && i === last) carrier = sent.result.message_id;
     }
   }
