@@ -54,7 +54,7 @@ function bot(userId = 1) {
   };
 }
 const toSport = async (b: ReturnType<typeof bot>, city: string) => { await b.say("/events"); await b.press(`f:c:${city}`); await b.press("f:d:today"); await b.press("f:t:sport"); };
-const card = (p: Partial<SportData> & { name: string; suggested_by?: string | null }, city: "parma" | "milano" | "bologna" = "parma") => placeCardHtml({ id: "1", address: null, website: null, kind_detail: null, suggested_by: null, outside_city: false, ...p }, "sport", {}, city);
+const card = (p: Partial<SportData> & { name: string; suggested_by?: string | null; members_only?: boolean }, city: "parma" | "milano" | "bologna" = "parma") => placeCardHtml({ id: "1", address: null, website: null, kind_detail: null, suggested_by: null, outside_city: false, ...p }, "sport", {}, city);
 
 // ---------------------------------------------------------------- files (offline)
 const count = (city: string, f: (v: SportData) => boolean = () => true) => file(city).venues.filter(f).length;
@@ -63,7 +63,7 @@ test("data/sports_<city>.json: valid, only the allowed fields, Parma 11 / Milano
   for (const f of loadSportFiles(DATA)) {
     assert.deepEqual(validateSportFile(f), [], f.city);
     counts[f.city] = f.venues.length;
-    for (const v of f.venues) assert.deepEqual(Object.keys(v).sort(), ["address", "kind_detail", "name", "outside_city", "source_note", "website"]);
+    for (const v of f.venues) assert.deepEqual(Object.keys(v).sort(), v.members_only ? ["address", "kind_detail", "members_only", "name", "outside_city", "source_note", "website"] : ["address", "kind_detail", "name", "outside_city", "source_note", "website"]);
   }
   assert.deepEqual(counts, { bologna: 21, milano: 33, parma: 11 });
   const kinds = (city: string) => Object.fromEntries(Object.entries(file(city).venues.reduce<Record<string, number>>((m, v) => ((m[v.kind_detail!] = (m[v.kind_detail!] ?? 0) + 1), m), {})).sort());
@@ -75,6 +75,7 @@ test("data/sports_<city>.json: valid, only the allowed fields, Parma 11 / Milano
   assert.ok(all.every((v) => v.website === null && SPORT_KINDS.includes(v.kind_detail as any)));
   assert.deepEqual(["parma", "milano", "bologna"].map((c) => count(c, (v) => v.address === null)), [5, 12, 8]);
   assert.deepEqual(all.filter((v) => v.outside_city).map((v) => v.name).sort(), ["ABC Studios Milano", "Bowling San Lazzaro", "Reno Bowling Casalecchio"]);
+  assert.deepEqual(all.filter((v) => v.members_only).map((v) => v.name), ["Tennis Club Milano Alberto Bonacossa"]);
   assert.match(file("milano").venues.find((v) => v.name.startsWith("Tennis Club Milano"))!.source_note, /members only \(to be verified\)/);
   assert.equal(file("bologna").venues.filter((v) => v.name.startsWith("CUS Record") || v.name.startsWith("CUS Bologna")).length, 4, "CUS Record / CUS Bologna appear once per kind with distinct names");
   // validation rejects
@@ -95,6 +96,7 @@ test("seed: creates per city, is idempotent, never erases with a null, and a nam
   assert.deepEqual(rows, [{ city: "bologna", n: 21 }, { city: "milano", n: 33 }, { city: "parma", n: 11 }]);
   assert.equal((await h.db.query("SELECT count(*)::int n FROM venues WHERE type = 'sport' AND source_note IS NULL")).rows[0].n, 0);
   assert.deepEqual((await h.db.query("SELECT name, city FROM venues WHERE type = 'sport' AND outside_city ORDER BY name")).rows.map((x) => x.name), ["ABC Studios Milano", "Bowling San Lazzaro", "Reno Bowling Casalecchio"]);
+  assert.deepEqual((await h.db.query("SELECT name FROM venues WHERE type = 'sport' AND members_only")).rows.map((x) => x.name), ["Tennis Club Milano Alberto Bonacossa"]);
   const again = await seedAllSports(h.db, DATA);
   assert.deepEqual(Object.values(again).map((x) => [x.created, x.updated, x.unchanged]), [[0, 0, 21], [0, 0, 33], [0, 0, 11]], "second run changes nothing");
   // an address arrives later; a null in the file never erases it
@@ -121,6 +123,7 @@ test("cards: a missing address or website is not printed; the map link is built 
   assert.match(out, /^💃 <b>ABC Studios Milano<\/b>\nтанцы · за городом\n📍 Via Alberto Martini 20, Cinisello Balsamo\n🗺/);
   assert.match(card({ name: "A & B", kind_detail: "squash", website: "https://a.it/", suggested_by: "5" }), /A &amp; B<\/b>[\s\S]*🔗 <a href="https:\/\/a\.it\/">Сайт<\/a>[\s\S]*👥 от участников/);
   assert.match(card({ name: "Alma Gym Unione", kind_detail: "facility" }), /^🏅 <b>Alma Gym Unione<\/b>\nспортивный комплекс/, "facility: no group emoji");
+  assert.match(card({ name: "TC", kind_detail: "tennis", members_only: true }), /^🎾 <b>TC<\/b>\nтеннис · возможно, только для членов клуба\n/);
   assert.match(card({ name: "Strano", kind_detail: null }), /^🏅 <b>Strano<\/b>\n🗺/);
 });
 

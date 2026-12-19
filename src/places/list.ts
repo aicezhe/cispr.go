@@ -17,7 +17,7 @@ import type { ActivityId } from "../events/typeMap.ts";
 import type { City, Env } from "../events/types.ts";
 import { KIND_LABELS, OTHER_GROUP, PAGE_SIZE, countGroups, groupOf, groupsFor, needsGroups, type Group } from "./groups.ts";
 
-export type Place = { id: string; name: string; address: string | null; website: string | null; kind_detail: string | null; suggested_by: string | null; format?: string[]; start_point?: string | null; free?: boolean | null; outside_city?: boolean };
+export type Place = { id: string; name: string; address: string | null; website: string | null; kind_detail: string | null; suggested_by: string | null; format?: string[]; start_point?: string | null; free?: boolean | null; outside_city?: boolean; members_only?: boolean };
 export const FORMAT_RU: Record<string, string> = { coffee: "кофе", breakfast: "завтраки", lunch: "обед", dinner: "ужин", aperitivo: "аперитив", dessert: "десерты" };
 
 const link = (url: string, text: string) => `🔗 <a href="${esc(url).replace(/"/g, "&quot;")}">${text}</a>`;
@@ -89,11 +89,11 @@ PLACE_TYPES.board_games = {
 };
 
 PLACE_TYPES.sport = {
-  venueType: "sport", emoji: "🏅", adminTitle: "Спорт", kinds: SPORT_KIND_LABEL, button: "🏅 Секции и клубы", title: "Секции и клубы", back: "‹ К встречам", extra: ["outside_city"],
+  venueType: "sport", emoji: "🏅", adminTitle: "Спорт", kinds: SPORT_KIND_LABEL, button: "🏅 Секции и клубы", title: "Секции и клубы", back: "‹ К встречам", extra: ["outside_city", "members_only"],
   card: (p, city, env) => {
     const g = groupOf("sport", p.kind_detail, env);
     const kind = p.kind_detail ? SPORT_KIND_LABEL[p.kind_detail] ?? null : null;
-    const tags = [kind, p.outside_city ? "за городом" : ""].filter(Boolean).join(" · ");
+    const tags = [kind, p.outside_city ? "за городом" : "", p.members_only ? "возможно, только для членов клуба" : ""].filter(Boolean).join(" · ");
     return lines(`${g.key === OTHER_GROUP.key ? "🏅" : g.emoji} <b>${esc(p.name)}</b>`, tags && esc(tags), p.address && `📍 ${esc(p.address)}`, siteLine(p.website), `🗺 <a href="${esc(nameMapUrl(p.name, city)).replace(/"/g, "&quot;")}">Карта</a>`, p.suggested_by && "👥 от участников");
   },
 };

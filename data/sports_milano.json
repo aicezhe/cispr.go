@@ -11,7 +11,7 @@
   { "name": "Milano Track Fanatix", "address": null, "website": null, "kind_detail": "run_club", "outside_city": false, "source_note": "web research 2026-12-19" },
   { "name": "Red Snakes Milano", "address": null, "website": null, "kind_detail": "run_club", "outside_city": false, "source_note": "web research 2026-12-19" },
   { "name": "Coffee Run Milano", "address": null, "website": null, "kind_detail": "run_club", "outside_city": false, "source_note": "web research 2026-12-19" },
-  { "name": "Tennis Club Milano Alberto Bonacossa", "address": "Via Giuseppe Arimondi 15", "website": null, "kind_detail": "tennis", "outside_city": false, "source_note": "members only (to be verified); web research 2026-12-19" },
+  { "name": "Tennis Club Milano Alberto Bonacossa", "address": "Via Giuseppe Arimondi 15", "website": null, "kind_detail": "tennis", "outside_city": false, "members_only": true, "source_note": "members only (to be verified); web research 2026-12-19" },
   { "name": "Quanta Club Milano", "address": null, "website": null, "kind_detail": "tennis", "outside_city": false, "source_note": "web research 2026-12-19" },
   { "name": "Dance 2Be Milano", "address": null, "website": null, "kind_detail": "dance", "outside_city": false, "source_note": "web research 2026-12-19" },
   { "name": "Bandits Dance Studio", "address": null, "website": null, "kind_detail": "dance", "outside_city": false, "source_note": "web research 2026-12-19" },
