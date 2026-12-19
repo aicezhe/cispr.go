@@ -78,7 +78,7 @@ export function exhibitionBlock(e: DigestEvent): string[] {
   const parts = [`<b>${esc(e.title)}</b>`];
   if (e.endAt) parts.push(`до ${dayMonthYear(e.endAt)}`);
   if (e.priceType === "free" || (e.priceType === "paid" && (e.priceFrom !== null || e.priceTo !== null))) parts.push(esc(priceLabel(e)));
-  const out = [`📍 ${esc(e.placeName)}`, parts.join(" · ")];
+  const out = [...(e.placeName.trim() ? [`📍 ${esc(e.placeName)}`] : []), parts.join(" · ")];
   if (e.description?.trim()) out.push(esc(cut(e.description.trim())));
   if (e.url && /^https?:\/\//.test(e.url)) out.push(`🔗 <a href="${escAttr(e.url)}">Подробнее</a>`);
   return out;
