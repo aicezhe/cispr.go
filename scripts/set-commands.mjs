@@ -11,6 +11,7 @@ const PUBLIC = [
 const ADMIN = [
   ...PUBLIC,
   { command: "sources", description: "Источники событий (админ)" },
+  { command: "venues", description: "Площадки и выставки (админ)" },
   { command: "preview", description: "Превью дайджеста (админ)" },
   { command: "addevent", description: "Добавить событие (админ)" },
 ];

@@ -3,7 +3,7 @@ import { MERGE_AT, REVIEW_AT, fingerprint, samePlace, similarity } from "./text.
 import { romeDate } from "./time.ts";
 import type { NormEvent } from "./types.ts";
 
-export type Existing = NormEvent & { id: string; fingerprint: string; status: "ok" | "needs_review" | "rejected"; primaryRank: number };
+export type Existing = NormEvent & { id: string; fingerprint: string; status: "ok" | "needs_review" | "rejected"; primaryRank: number; primarySourceId?: string | null; venueId?: string | null };
 
 export type Match =
   | { kind: "exact"; target: Existing }
@@ -94,4 +94,21 @@ export function supersededRanges(events: RangeProbe[]): string[] {
     if (covered) out.push(r.id);
   }
   return out;
+}
+
+// An exhibition lasts for months, so it cannot be matched by date: same exhibition = similar title + same place
+// (rejected rows included, so a hidden exhibition is never re-created). An unknown place matches only an unknown place.
+export function matchExhibition(incoming: NormEvent, candidates: Existing[]): { kind: "exact" | "merge" | "new"; target?: Existing } {
+  const fp = fingerprint(incoming.title, incoming.placeName, incoming.startAt);
+  const exact = candidates.find((c) => c.fingerprint === fp);
+  if (exact) return { kind: "exact", target: exact };
+  let best: { c: Existing; sim: number } | null = null;
+  for (const c of candidates) {
+    if (c.category !== "exhibition") continue;
+    const placeOk = !incoming.placeName || !c.placeName ? incoming.placeName === c.placeName : samePlace(c.placeName, incoming.placeName);
+    if (!placeOk) continue;
+    const sim = similarity(c.title, incoming.title);
+    if (!best || sim > best.sim) best = { c, sim };
+  }
+  return best && best.sim >= MERGE_AT ? { kind: "merge", target: best.c } : { kind: "new" };
 }

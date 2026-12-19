@@ -1,10 +1,8 @@
-// Idempotent seed: sources (never touches enabled / terms_checked_at of an existing row) and the manual exhibitions.
+// Idempotent seed: sources (never touches enabled / terms_checked_at of an existing row). Venues and exhibitions: see venues.ts.
 import type { Queryable } from "./db.ts";
-import { fingerprint } from "./text.ts";
-import { endOfRomeDay, parseDay, startOfRomeDay } from "./time.ts";
-import { EXHIBITIONS_SINCE, MANUAL_EXHIBITIONS, MANUAL_SOURCE_NAME, SEED_SOURCES } from "./sources.ts";
+import { MANUAL_SOURCE_NAME, SEED_SOURCES } from "./sources.ts";
 
-export async function seedSources(q: Queryable): Promise<{ sources: number; exhibitions: number }> {
+export async function seedSources(q: Queryable): Promise<{ sources: number }> {
   for (const s of SEED_SOURCES) {
     // On conflict only documentation fields are refreshed: a human's enabled / terms_checked_at / status choices stay.
     await q.query(
@@ -22,21 +20,5 @@ export async function seedSources(q: Queryable): Promise<{ sources: number; exhi
       [city, MANUAL_SOURCE_NAME],
     );
   }
-  const src = (await q.query("SELECT id FROM event_sources WHERE city = 'parma' AND name = $1", [MANUAL_SOURCE_NAME])).rows[0].id;
-  let n = 0;
-  for (const x of MANUAL_EXHIBITIONS) {
-    const start = startOfRomeDay(parseDay(EXHIBITIONS_SINCE));
-    const end = endOfRomeDay(parseDay(x.until));
-    const fp = fingerprint(x.title, x.place, start);
-    const r = await q.query(
-      `INSERT INTO events (city, title, start_at, end_at, all_day, place_name, address, category, price_type, fingerprint, primary_source_id)
-       VALUES ('parma',$1,$2,$3,true,$4,$5,'exhibition','unknown',$6,$7) ON CONFLICT (fingerprint) DO NOTHING RETURNING id`,
-      [x.title, start, end, x.place, x.address, fp, src],
-    );
-    if (r.rows[0]) {
-      n++;
-      await q.query("INSERT INTO event_source_links (event_id, source_id, source_url) VALUES ($1,$2,'manual') ON CONFLICT DO NOTHING", [r.rows[0].id, src]);
-    }
-  }
-  return { sources: SEED_SOURCES.length, exhibitions: n };
+  return { sources: SEED_SOURCES.length };
 }

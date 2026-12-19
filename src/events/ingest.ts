@@ -6,9 +6,11 @@ import { createFetcher, sha256, type Fetcher } from "./fetcher.ts";
 import { ADAPTERS } from "./adapters/index.ts";
 import type { Llm } from "./adapters/llm.ts";
 import { fingerprint } from "./text.ts";
-import { matchEvent, mergeFields, supersededRanges, type Existing, type RangeProbe } from "./merge.ts";
+import { matchEvent, matchExhibition, mergeFields, supersededRanges, type Existing, type RangeProbe } from "./merge.ts";
 import { normalizeItem, type SourceCtx } from "./normalize.ts";
 import { addDays, endOfRomeDay, parseDay, romeDate, startOfRomeDay } from "./time.ts";
+import { sendAdmin } from "./tg.ts";
+import type { Env } from "./types.ts";
 import type { Category, City, NormEvent, PriceType, RawItem, SourceRow, Window } from "./types.ts";
 
 export const BATCH_SIZE = 100;
@@ -60,6 +62,8 @@ export function rowToExisting(r: any): Existing { // eslint-disable-line @typesc
     fingerprint: r.fingerprint,
     status: r.status,
     primaryRank: r.primary_rank ?? 99,
+    primarySourceId: r.primary_source_id ?? null,
+    venueId: r.venue_id ?? null,
     city: r.city as City,
     title: r.title,
     startAt: new Date(r.start_at),
@@ -78,44 +82,58 @@ export function rowToExisting(r: any): Existing { // eslint-disable-line @typesc
 }
 
 const COLS = `e.id, e.fingerprint, e.status, e.city, e.title, e.start_at, e.end_at, e.all_day, e.place_name, e.address, e.category,
-  e.price_type, e.price_from, e.price_to, e.url, e.description_short, COALESCE(s.trust_rank, 99) AS primary_rank`;
+  e.price_type, e.price_from, e.price_to, e.url, e.description_short, e.primary_source_id, e.venue_id, COALESCE(s.trust_rank, 99) AS primary_rank`;
 
 const PATCH_COLS: Record<string, string> = {
   title: "title", startAt: "start_at", endAt: "end_at", allDay: "all_day", placeName: "place_name", address: "address", category: "category",
   priceType: "price_type", priceFrom: "price_from", priceTo: "price_to", url: "url", descriptionShort: "description_short",
 };
 
-type Counters = { inserted: number; updated: number };
+export type ExhibitionNote = { kind: "new" | "dates"; id: string; title: string; place: string; start: Date; end: Date | null; url: string | null; oldStart?: Date; oldEnd?: Date | null };
+type Counters = { inserted: number; updated: number; notes: ExhibitionNote[] };
+export type UpsertOpts = { exhibition?: boolean; venueId?: string | null };
 
 // One batch = one transaction. Order inside a batch is sequential so duplicates inside the batch merge too.
-export async function upsertBatch(q: Queryable, src: SourceRow, runId: string | null, batch: { ev: NormEvent; raw: RawItem }[]): Promise<Counters> {
-  const out: Counters = { inserted: 0, updated: 0 };
+export async function upsertBatch(q: Queryable, src: SourceRow, runId: string | null, batch: { ev: NormEvent; raw: RawItem }[], opts: UpsertOpts = {}): Promise<Counters> {
+  const out: Counters = { inserted: 0, updated: 0, notes: [] };
   const lo = new Date(Math.min(...batch.map((b) => b.ev.startAt.getTime())) - 2 * 86_400_000);
   const hi = new Date(Math.max(...batch.map((b) => b.ev.startAt.getTime())) + 2 * 86_400_000);
-  const res = await q.query(
-    `SELECT ${COLS} FROM events e LEFT JOIN event_sources s ON s.id = e.primary_source_id WHERE e.city = $1 AND e.start_at BETWEEN $2 AND $3`,
-    [src.city, lo, hi],
-  );
+  // Exhibitions are matched by title + place, not by date, so all recent exhibitions of the city are candidates.
+  const res = opts.exhibition
+    ? await q.query(
+        `SELECT ${COLS} FROM events e LEFT JOIN event_sources s ON s.id = e.primary_source_id
+         WHERE e.city = $1 AND e.category = 'exhibition' AND COALESCE(e.end_at, e.start_at) >= now() - interval '60 days'`,
+        [src.city],
+      )
+    : await q.query(`SELECT ${COLS} FROM events e LEFT JOIN event_sources s ON s.id = e.primary_source_id WHERE e.city = $1 AND e.start_at BETWEEN $2 AND $3`, [src.city, lo, hi]);
   const pool: Existing[] = res.rows.map(rowToExisting);
 
   for (const { ev, raw } of batch) {
-    const m = matchEvent(ev, pool);
+    const m = opts.exhibition ? matchExhibition(ev, pool) : matchEvent(ev, pool);
     let eventId: string;
     if (m.kind === "new") {
       const fp = fingerprint(ev.title, ev.placeName, ev.startAt);
       const r = await q.query(
-        `INSERT INTO events (city, title, start_at, end_at, all_day, place_name, address, category, price_type, price_from, price_to, url, description_short, fingerprint, primary_source_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) ON CONFLICT (fingerprint) DO NOTHING RETURNING id`,
-        [ev.city, ev.title, ev.startAt, ev.endAt, ev.allDay, ev.placeName, ev.address, ev.category, ev.priceType, ev.priceFrom, ev.priceTo, ev.url, ev.descriptionShort, fp, src.id],
+        `INSERT INTO events (city, title, start_at, end_at, all_day, place_name, address, category, price_type, price_from, price_to, url, description_short, fingerprint, primary_source_id, status, venue_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) ON CONFLICT (fingerprint) DO NOTHING RETURNING id`,
+        [ev.city, ev.title, ev.startAt, ev.endAt, ev.allDay, ev.placeName, ev.address, ev.category, ev.priceType, ev.priceFrom, ev.priceTo, ev.url, ev.descriptionShort, fp, src.id, opts.exhibition ? "needs_review" : "ok", opts.venueId ?? null],
       );
       if (!r.rows[0]) continue; // lost a race with a parallel run; the next run merges it
       eventId = r.rows[0].id;
-      pool.push({ ...ev, id: eventId, fingerprint: fp, status: "ok", primaryRank: src.trust_rank });
+      pool.push({ ...ev, id: eventId, fingerprint: fp, status: opts.exhibition ? "needs_review" : "ok", primaryRank: src.trust_rank, primarySourceId: src.id });
       out.inserted++;
+      // a NEW exhibition is hidden until the admin looks at it
+      if (opts.exhibition) out.notes.push({ kind: "new", id: eventId, title: ev.title, place: ev.placeName, start: ev.startAt, end: ev.endAt, url: ev.url });
     } else {
-      const t = m.target;
+      const t = m.target!;
       eventId = t.id;
-      const { patch, takesPrimary } = mergeFields(t, ev, src.trust_rank);
+      // The same venue page may legitimately move its own dates: for exhibitions it outranks its earlier self.
+      const rank = opts.exhibition && t.primarySourceId === src.id ? t.primaryRank - 1 : src.trust_rank;
+      const { patch, takesPrimary } = mergeFields(t, ev, rank);
+      if (opts.exhibition && (patch.startAt || patch.endAt) && t.status !== "rejected") {
+        const moved = (patch.startAt && patch.startAt.getTime() !== t.startAt.getTime()) || (patch.endAt && patch.endAt.getTime() !== (t.endAt?.getTime() ?? -1));
+        if (moved) out.notes.push({ kind: "dates", id: t.id, title: t.title, place: t.placeName, start: patch.startAt ?? t.startAt, end: patch.endAt ?? t.endAt, url: ev.url ?? t.url, oldStart: t.startAt, oldEnd: t.endAt });
+      }
       const sets: string[] = [];
       const vals: unknown[] = [];
       for (const [k, v] of Object.entries(patch)) {
@@ -126,6 +144,10 @@ export async function upsertBatch(q: Queryable, src: SourceRow, runId: string | 
       if (takesPrimary) {
         vals.push(src.id);
         sets.push(`primary_source_id = $${vals.length}`);
+      }
+      if (opts.venueId && !t.venueId) {
+        vals.push(opts.venueId);
+        sets.push(`venue_id = $${vals.length}`);
       }
       const merged = { ...t, ...patch } as Existing;
       const fp = fingerprint(merged.title, merged.placeName, merged.startAt);
@@ -163,6 +185,8 @@ export type RunOptions = {
   fetcher?: Fetcher;
   llm?: Llm | null;
   batchSize?: number;
+  // called after a real (non-dry) run with the new / moved exhibitions; runIngest wires it to admin DMs
+  notify?: (notes: ExhibitionNote[]) => Promise<void>;
 };
 
 export async function runSource(db: Db, src: SourceRow, o: RunOptions): Promise<SourceReport> {
@@ -173,12 +197,17 @@ export async function runSource(db: Db, src: SourceRow, o: RunOptions): Promise<
 
   const fetcher = o.fetcher ?? createFetcher();
   const adapter = ADAPTERS[String(src.fetch_config.adapter)];
+  const isExhibitions = src.fetch_config.exhibitions === true;
+  // Exhibitions last for months: judge them against "now .. +2 years", whatever window the daily ingest uses.
+  const window: Window = isExhibitions ? { from: startOfRomeDay(now), to: addDays(now, 730) } : o.window;
+  const venueId = isExhibitions ? ((await db.query("SELECT id FROM venues WHERE source_id = $1", [src.id])).rows[0]?.id ?? null) : null;
+  const notes: ExhibitionNote[] = [];
   const run = o.dry ? null : (await db.query("INSERT INTO ingestion_runs (source_id) VALUES ($1) RETURNING id", [src.id])).rows[0].id;
   let pages = 0;
   try {
     const result = await adapter({
       source: src,
-      window: o.window,
+      window,
       now,
       fetcher,
       llm: o.llm ?? null,
@@ -211,7 +240,7 @@ export async function runSource(db: Db, src: SourceRow, o: RunOptions): Promise<
     };
     const good: { ev: NormEvent; raw: RawItem }[] = [];
     for (const raw of result.items) {
-      const v = normalizeItem(raw, ctx, o.window, now);
+      const v = normalizeItem(raw, ctx, window, now);
       if (v.ok) good.push({ ev: v.event, raw });
       else {
         rep.rejected++;
@@ -224,9 +253,10 @@ export async function runSource(db: Db, src: SourceRow, o: RunOptions): Promise<
     let failedBatches = 0;
     for (let i = 0; i < good.length; i += size) {
       try {
-        const c = await inTx(db, (q) => upsertBatch(q, src, run, good.slice(i, i + size)), !!o.dry);
+        const c = await inTx(db, (q) => upsertBatch(q, src, run, good.slice(i, i + size), { exhibition: isExhibitions, venueId }), !!o.dry);
         rep.inserted += c.inserted;
         rep.updated += c.updated;
+        notes.push(...c.notes);
       } catch (e) {
         failedBatches++;
         rep.error = `batch ${i / size + 1}: ${(e as Error).message}`;
@@ -240,6 +270,7 @@ export async function runSource(db: Db, src: SourceRow, o: RunOptions): Promise<
   }
 
   if (!o.dry) {
+    if (notes.length && o.notify) await o.notify(notes).catch((e) => rep.notes.push(`admin notification failed: ${(e as Error).message}`));
     await db.query(
       "UPDATE ingestion_runs SET finished_at = now(), status = $2, fetched = $3, parsed = $4, inserted = $5, updated = $6, rejected = $7, error = $8 WHERE id = $1",
       [run, rep.status, rep.fetched, rep.parsed, rep.inserted, rep.updated, rep.rejected, rep.error ?? null],
@@ -252,6 +283,23 @@ export async function runSource(db: Db, src: SourceRow, o: RunOptions): Promise<
     );
   }
   return rep;
+}
+
+const fmtDay = (d: Date) => `${romeDate(d).split("-").reverse().join(".")}`;
+// Admin DMs for exhibitions: a new one waits (needs_review) for «Показать» / «Скрыть»; moved dates are only reported.
+export function exhibitionNotifier(env: Env = process.env, f?: typeof fetch) {
+  return async (notes: ExhibitionNote[]) => {
+    for (const n of notes) {
+      const dates = `${fmtDay(n.start)}${n.end ? ` – ${fmtDay(n.end)}` : ""}`;
+      const where = n.place ? `\n📍 ${n.place}` : "";
+      const link = n.url ? `\n${n.url}` : "";
+      if (n.kind === "new") {
+        await sendAdmin(`🆕 Новая выставка?\n${n.title}\n🗓 ${dates}${where}${link}`, [[{ text: "Показать", callback_data: `ev:show:${n.id}` }, { text: "Скрыть", callback_data: `ev:hide:${n.id}` }]], env, f);
+      } else {
+        await sendAdmin(`📅 Изменились даты выставки\n${n.title}\nбыло: ${fmtDay(n.oldStart!)}${n.oldEnd ? ` – ${fmtDay(n.oldEnd)}` : ""}\nстало: ${dates}${where}${link}`, undefined, env, f);
+      }
+    }
+  };
 }
 
 export async function loadSources(db: Queryable, city?: City): Promise<SourceRow[]> {
@@ -279,16 +327,16 @@ export type IngestReport = { window: { from: string; to: string }; backfill: boo
 
 export async function runIngest(
   db: Db,
-  o: { city?: City; from?: string; to?: string; dry?: boolean; now?: Date; fetcher?: Fetcher; llm?: Llm | null; horizonEnd?: string; onlySource?: string; batchSize?: number },
+  o: { city?: City; from?: string; to?: string; dry?: boolean; now?: Date; fetcher?: Fetcher; llm?: Llm | null; horizonEnd?: string; onlySource?: string; batchSize?: number; notify?: (n: ExhibitionNote[]) => Promise<void>; cadence?: "daily" | "weekly" },
 ): Promise<IngestReport> {
   const now = o.now ?? new Date();
   const w = await resolveWindow(db, { from: o.from, to: o.to, now, horizonEnd: o.horizonEnd });
   const fetcher = o.fetcher ?? createFetcher();
-  const sources = (await loadSources(db, o.city)).filter((s) => !o.onlySource || s.name === o.onlySource);
+  const sources = (await loadSources(db, o.city)).filter((s) => (!o.onlySource || s.name === o.onlySource) && (!o.cadence || (s.fetch_config.cadence ?? "daily") === o.cadence));
   const reports: SourceReport[] = [];
   for (const s of sources) {
     try {
-      reports.push(await runSource(db, s, { window: w, now, dry: o.dry, fetcher, llm: o.llm, batchSize: o.batchSize }));
+      reports.push(await runSource(db, s, { window: w, now, dry: o.dry, fetcher, llm: o.llm, batchSize: o.batchSize, notify: o.notify }));
     } catch (e) {
       reports.push({ source: s.name, city: s.city, status: "failed", fetched: 0, parsed: 0, inserted: 0, updated: 0, rejected: 0, reasons: [], notes: [], error: (e as Error).message });
     }

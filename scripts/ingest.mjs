@@ -1,6 +1,6 @@
 // npm run ingest -- --city parma --from 2026-12-19 --to 2027-01-31 --dry
 import { arg, flag, pool } from "./_events-env.mjs";
-import { runIngest, monitoringAlerts } from "../src/events/ingest.ts";
+import { runIngest, monitoringAlerts, exhibitionNotifier } from "../src/events/ingest.ts";
 import { createClaudeLlm } from "../src/events/adapters/llm.ts";
 import { sendAdmin } from "../src/events/tg.ts";
 
@@ -8,7 +8,7 @@ const db = pool();
 try {
   const dry = flag("dry");
   const city = arg("city");
-  const rep = await runIngest(db, { city, from: arg("from"), to: arg("to"), dry, llm: createClaudeLlm(), horizonEnd: process.env.INGEST_HORIZON_END });
+  const rep = await runIngest(db, { city, from: arg("from"), to: arg("to"), dry, llm: createClaudeLlm(), horizonEnd: process.env.INGEST_HORIZON_END, cadence: arg("cadence"), notify: exhibitionNotifier() });
   console.log(`${dry ? "DRY RUN" : "INGEST"} ${rep.window.from} .. ${rep.window.to}${rep.backfill ? " (backfill)" : ""}`);
   for (const s of rep.sources) {
     const head = `[${s.city}] ${s.source}: ${s.status}${s.skipped ? ` (skipped: ${s.skipped})` : ""}`;

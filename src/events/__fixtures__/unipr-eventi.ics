@@ -1,0 +1,54 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Sistema Museale di Ateneo - ECPv6.18.3.1//NONSGML v1.0//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+X-WR-CALNAME:Sistema Museale di Ateneo
+X-ORIGINAL-URL:https://www.sma.unipr.it/it/
+X-WR-CALDESC:Eventi per Sistema Museale di Ateneo
+REFRESH-INTERVAL;VALUE=DURATION:PT1H
+X-Robots-Tag:noindex
+X-PUBLISHED-TTL:PT1H
+BEGIN:VEVENT
+DTSTART;TZID=Europe/Rome:20260203T090300
+DTEND;TZID=Europe/Rome:20261230T200000
+DTSTAMP:20261111T141910Z
+CREATED:20260103T080030Z
+LAST-MODIFIED:20261111T141910Z
+UID:44876-1770109380-1798660800@www.sma.unipr.it
+SUMMARY:IL DONO DI MARIA LUIGIA. Sostieni il restauro di un tesoro dimenticato
+DESCRIPTION:SOSTIENI IL PROGETTO\nART BONUS \n“Il dono di Maria Luigia” è un progetto Art Bonus promosso dal Ministero della Cultura\, la misura fiscale permanente istituita per favorire il sostegno finanziario al patrimonio culturale pubblico. Le erogazioni liberali destinate a questo progetto\, finalizzate a interventi di restauro\, manutenzione e valorizzazione\, garantiscono a imprese e professionisti un credito d’imposta pari al 65% dell’importo donato. \nPossono sostenere il progetto persone fisiche\, enti non commerciali e imprese. Le donazioni effettuate danno diritto a un credito d’imposta pari al 65% dell’importo donato\, da ripartire in tre quote annuali.\nPer le persone fisiche e gli enti non commerciali il beneficio è riconosciuto entro il limite del 15% del reddito imponibile\, mentre per le imprese entro il limite del 5‰ dei ricavi annui.\nLe erogazioni devono essere effettuate con strumenti di pagamento tracciabili\, secondo quanto previsto dalla normativa vigente. \nPer maggiori informazioni clicca qui . \nLA COLLEZIONE\nNel 1819 Maria Luigia d’Austria ha donato all’Università una splendida collezione di funghi in cera\, ricca di oltre cento modellini di alto valore artistico e scientifico. Si tratta di una raccolta unica\, funzionale allo studio e al riconoscimento micologico grazie alla riproduzione fedele di dettagli\, dimensioni e colori. La città di Parma\, da oltre un secolo\, non ha modo di apprezzare il dono della Duchessa\, rimasto a lungo celato al pubblico.\nIl tempo ha poi segnato i materiali e la fattura originale\, rendendo indispensabile un restauro conservativo mirato a riportare i funghi di Maria Luigia ai fasti di un tempo. Il restauro della collezione ne consentirà la restituzione alla città\, due secoli dopo la donazione\, arricchendone il patrimonio fruibile. \nDOVE TROVARLA\nUltimato il restauro\, il Museo di Storiografia Naturalistica ne ospiterà una parte in seno alla sezione dedicata al Gabinetto delle Scienze di Maria Luigia. I funghi rimanenti troveranno casa presso il Museo Botanico\, che aprirà all’Orto Botanico esponendo una selezione di materiali storici prodotti o custoditi dalla città di Parma attraverso oltre cinque secoli. \nPERCHÈ SALVARLA\nLa ceroplastica\, ovvero l’arte dietro questa collezione\, ha origini curiose. Nata all’interno della tradizione degli ex voto\, le sue competenze migrarono presto verso l’anatomia umana e la botanica. La scarsa durevolezza della cera ha sortito nel tempo due effetti opposti. Da un lato altre tecniche basate su cartapesta o gesso hanno preso il sopravvento\, mentre per contro il pregio delle rarissime collezioni superstiti è cresciuto a dismisura. \nContatti\nUO Rapporti con il Territorio\, Sport e Public Engagement \ne-mail: uopublicengagement@unipr.it \nResponsabile: Magda Gandolfi \ne-mail: magda.gandolfi@unipr.it \ntel. +39 0521 034575 \nScarica la brochure
+URL:https://www.sma.unipr.it/it/event/il-dono-di-maria-luigia-sostieni-il-restauro-di-un-tesoro-dimenticato/
+LOCATION:PR
+CATEGORIES:tutti
+ATTACH;FMTTYPE=image/webp:https://www.sma.unipr.it/wp-content/uploads/2026/01/immagine-sito-lunga-ok-794x435-1.webp
+END:VEVENT
+BEGIN:VEVENT
+DTSTART;TZID=Europe/Rome:20260901T000000
+DTEND;TZID=Europe/Rome:20261219T235900
+DTSTAMP:20261217T144518Z
+CREATED:20260610T061338Z
+LAST-MODIFIED:20261217T144518Z
+UID:46435-1788220800-1797724740@www.sma.unipr.it
+SUMMARY:19 dicembre: ultimo giorno di apertura del MUST prima delle festività
+DESCRIPTION:Il MUST – Museo di Storiografia Naturalistica è aperto fino al 19 dicembre (compreso). \nGli orari di apertura:\nda lunedì a venerdì ore 10 – 17 (ultimo ingresso ore 16)\nsabato ore 10 – 18 (ultimo ingresso ore 17) \nLe visite guidate sono solo su prenotazione \nPer organizzare la tua visita e avere maggior informazioni clicca qui. \nVi aspettiamo! \n  \n 
+URL:https://www.sma.unipr.it/it/event/riapre-il-must/
+LOCATION:Palazzo Centrale dell’Università\, Via Università\,12\, Parma\, 43121\, Italia
+CATEGORIES:News,Palazzo Centrale dell'Università
+ATTACH;FMTTYPE=image/webp:https://www.sma.unipr.it/wp-content/uploads/2026/06/MUST-immagine-notizia.webp
+END:VEVENT
+BEGIN:VEVENT
+DTSTART;VALUE=DATE:20270117
+DTEND;VALUE=DATE:20270118
+DTSTAMP:20261211T115102Z
+CREATED:20261111T143316Z
+LAST-MODIFIED:20261211T115102Z
+UID:47397-1800144000-1800230399@www.sma.unipr.it
+SUMMARY:MUST e collezioni: le chiusure per le festività natalizie 2026/2027
+DESCRIPTION:Il Sistema Museale di Ateneo comunica che\, in occasione delle festività natalizie e di fine anno\, Musei e Collezioni osserveranno alcune giornate di chiusura: \nMUST – Museo di Storiografia Naturalistica\nChiuso dal 21 dicembre 2026  al 31 gennaio 2027.\nRiapertura da martedì 2 febbraio \nMuseo Diffuso delle Scienze (MuDes): \nCollezione di Cristallochimica\nChiusa dal 22 dicembre 2026  all’8 gennaio 2027.\nRiapertura regolare dall’11 gennaio 2027. \nCollezione di Mineralogia\nChiusa dal 22 dicembre 2026  all’8 gennaio 2027.\nRiapertura regolare dall’11 gennaio 2027.\n \nCollezione di Matematica e Informatica\nda lunedì 21 dicembre all’8 gennaio 2027 (incluso).\nRiapertura regolare dall’11 gennaio 2027. \nCollezione Anatomico Veterinaria\nChiusa dal 14 dicembre 2026 al 15 gennaio 2027.\nRiapertura regolare dal 18 gennaio 2027.
+URL:https://www.sma.unipr.it/it/event/musei-e-collezioni-le-chiusure-per-le-festivita-natalizie-2026-27/
+LOCATION:PR
+CATEGORIES:News
+ATTACH;FMTTYPE=image/jpeg:https://www.sma.unipr.it/wp-content/uploads/2026/11/download2.jpg
+END:VEVENT
+END:VCALENDAR

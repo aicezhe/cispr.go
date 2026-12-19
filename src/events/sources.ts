@@ -33,12 +33,6 @@ export const SEED_SOURCES: SeedSource[] = [
     notes: `${RECON}: robots.txt allows all. Calendar page is JS-rendered, so we read the WordPress REST list of event pages and the Event JSON-LD on each. Works.`,
   },
   {
-    city: "parma", name: "Complesso della Pilotta", base_url: null, domain: null,
-    kind: "official_venue", fetch_method: "html", trust_rank: 1, status: "disabled", robots_ok: null,
-    fetch_config: {},
-    notes: `${RECON}: complessopilotta.it answers 403 to automated clients, including robots.txt, so permission cannot be verified. base_url left null. Ask the Pilotta for an iCal/RSS feed or permission.`,
-  },
-  {
     city: "parma", name: "Comune di Parma", base_url: null, domain: null,
     kind: "city_portal", fetch_method: "html", trust_rank: 1, status: "disabled", robots_ok: null,
     fetch_config: {},
@@ -74,6 +68,19 @@ export const SEED_SOURCES: SeedSource[] = [
     fetch_config: { onlyCategories: ["club", "other"] },
     notes: `${RECON}: robots.txt says scraping and bulk collection are not permitted; an official API exists at developer.allevents.in. Never fetched.`,
   },
+  // ---- cross-check only: never feed events, only suggest candidates to the admin ----
+  {
+    city: "parma", name: "arte.it — calendario mostre Parma", base_url: "https://www.arte.it", domain: "arte.it",
+    kind: "aggregator", fetch_method: "html_llm", trust_rank: 5, status: "candidate", robots_ok: true,
+    fetch_config: { crosscheck: true, url: "https://www.arte.it/calendario-arte/parma/" },
+    notes: `${RECON}: robots.txt allows everything; the calendar page loads (200). Terms of use NOT read yet: a human must check them before enabling.`,
+  },
+  {
+    city: "parma", name: "Finestre sull'Arte — Palazzo del Governatore", base_url: "https://www.finestresullarte.info", domain: "finestresullarte.info",
+    kind: "aggregator", fetch_method: "html_llm", trust_rank: 5, status: "candidate", robots_ok: true,
+    fetch_config: { crosscheck: true, url: "https://www.finestresullarte.info/musei-sedi-gallerie/palazzo-del-governatore" },
+    notes: `${RECON}: robots.txt does not block /musei-sedi-gallerie/. Terms of use NOT read yet. Useful because the venue itself has no reachable site.`,
+  },
   // ---- Bologna ----
   {
     city: "bologna", name: "Bologna Welcome", base_url: "https://www.bolognawelcome.com", domain: "bolognawelcome.com",
@@ -102,13 +109,18 @@ export const SEED_SOURCES: SeedSource[] = [
   },
 ];
 
-// Long-running exhibitions entered by hand. The brief gives only the END date. The start is unknown, so we use
-// a fixed documented "on view since" date; the digest shows these as "до {date}" and never as a clock time.
-export const EXHIBITIONS_SINCE = "2026-12-19";
-export type SeedExhibition = { title: string; place: string; address: string | null; until: string };
-export const MANUAL_EXHIBITIONS: SeedExhibition[] = [
-  { title: "LEI", place: "Palazzo del Governatore", address: null, until: "2027-03-08" },
-  { title: "Gandini del Grano", place: "Complesso della Pilotta", address: null, until: "2027-01-17" },
-  { title: "Caravaggio e la Luce del Seicento", place: "Palazzo Tarasconi", address: null, until: "2027-03-28" },
-];
+// Long-running exhibitions entered by hand (rows with added_by='seed', source "Seed (hand-entered)", rank 5, so a venue page
+// outranks them). Dates come from the brief; "verified" says whether the venue's own page confirmed them on 2026-12-19.
+export const SEED_SOURCE_NAME = "Seed (hand-entered)";
 export const MANUAL_SOURCE_NAME = "Manual (admin)";
+export type SeedExhibition = { title: string; place: string; venue: string | null; start: string; end: string; verified: boolean; evidence: string };
+export const EXHIBITIONS_SINCE = "2026-12-19"; // used only where no start date is known
+export const MANUAL_EXHIBITIONS: SeedExhibition[] = [
+  { title: "Caravaggio e la Luce del Seicento", place: "Palazzo Tarasconi", venue: "Palazzo Tarasconi", start: "2026-11-11", end: "2027-03-28", verified: true, evidence: "palazzotarasconi.it/mostre: '11 Novembre 2026 – 28 marzo 2027'" },
+  { title: "LEI", place: "Palazzo del Governatore", venue: "Palazzo del Governatore", start: "2026-10-02", end: "2027-03-08", verified: false, evidence: "venue has no reachable official site" },
+  { title: "Gandini del Grano", place: "Complesso della Pilotta", venue: "Complesso della Pilotta", start: "2026-10-17", end: "2027-01-17", verified: true, evidence: "complessopilotta.it/category/mostre: '17/10/2026 ➔ 17/01/2027'" },
+  { title: "UNICHE", place: "Palazzo del Governatore", venue: "Palazzo del Governatore", start: "2026-11-09", end: "2027-01-31", verified: false, evidence: "venue has no reachable official site" },
+  { title: "AMOR LOCI", place: "APE Parma Museo", venue: "APE Parma Museo", start: "2026-10-22", end: "2027-01-31", verified: true, evidence: "apeparmamuseo.it/mostre/amor-loci: 'Dal 22 ottobre 2026 al 31 gennaio 2027'" },
+  { title: "Asmat: Scultura custode dell'anima", place: "Museo d'Arte Cinese ed Etnografico", venue: "Museo d'Arte Cinese ed Etnografico", start: "2026-05-22", end: "2027-06-06", verified: true, evidence: "museocineseparma.org: 'Mostra: 22 maggio 2026 - 6 giugno 2027' (the start date comes from the page)" },
+  { title: "Remo Gaibazzi e Dadamaino - Segni di libertà", place: "", venue: null, start: EXHIBITIONS_SINCE, end: "2026-12-31", verified: false, evidence: "venue and start date unknown; only the end date was given" },
+];
