@@ -7,7 +7,7 @@ import type { City } from "./types.ts";
 export const KIND_DETAILS = ["disco", "techno", "live", "arci", "jazz", "dinner_club", "restaurant_disco", "cultural_center"] as const;
 export type KindDetail = (typeof KIND_DETAILS)[number];
 export const KIND_LABEL: Record<KindDetail, string> = {
-  disco: "дискотека", techno: "техно-клуб", live: "живая музыка", arci: "клуб Arci", jazz: "джаз-клуб", dinner_club: "dinner club", restaurant_disco: "ресторан-дискотека", cultural_center: "культурный центр",
+  disco: "дискотека", techno: "техно-клуб", live: "живая музыка", arci: "клуб AICS/Arci", jazz: "джаз-клуб", dinner_club: "dinner club", restaurant_disco: "ресторан-дискотека", cultural_center: "культурный центр",
 };
 export type ClubData = { name: string; aliases?: string[]; address: string | null; website: string | null; kind_detail: KindDetail; members_only: boolean; outside_city: boolean };
 export type ClubFile = { city: City; venues: ClubData[] };
@@ -106,7 +106,7 @@ export async function seedClubs(q: Queryable, f: ClubFile): Promise<{ total: num
 
 // ---- /addvenue: name | address | website | type | flags   ("-" = none; flags: arci/members, outside)
 export const ADDVENUE_USAGE = `Использование: /addvenue Название | адрес | сайт | тип | флаги
-Тип: ${KIND_DETAILS.join(", ")}. Флаги (необязательно): members (только для членов Arci), outside (за городом). «-» вместо адреса или сайта = нет.
+Тип: ${KIND_DETAILS.join(", ")}. Флаги (необязательно): members (только для членов AICS/Arci), outside (за городом). «-» вместо адреса или сайта = нет.
 Город: Парма, либо добавьте в конец «| | milano». Пример: /addvenue Bebop | Piazza Miodini 10, Felino (PR) | - | disco | outside`;
 export function parseAddVenue(text: string): { ok: true; city: City; club: ClubData } | { ok: false; error: string } {
   const parts = text.replace(/^\/\S+\s*/, "").split("|").map((s) => s.trim());

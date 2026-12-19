@@ -28,10 +28,12 @@ try {
     else console.log(flag("no-prices") ? "prices: skipped (--no-prices)" : "prices: skipped (no ANTHROPIC_API_KEY)");
   }
   // cities with night clubs but no venue registry yet
-  for (const city of ["milano"]) {
+  for (const city of ["milano", "bologna"]) {
     const c = await seedClubs(db, JSON.parse(readFileSync(new URL(`../data/clubs_${city}.json`, import.meta.url), "utf8")));
     console.log(`clubs ${city}:`, { total: c.total, created: c.created, updated: c.updated, unchanged: c.unchanged }, c.merged.length ? { merged: c.merged } : "", c.conflicts.length ? { conflicts: c.conflicts } : "");
   }
+  const tot = await db.query("SELECT city, count(*)::int AS clubs FROM venues WHERE type = 'club' GROUP BY city ORDER BY city");
+  console.log("clubs per city:", Object.fromEntries(tot.rows.map((r) => [r.city, r.clubs])));
 } finally {
   await db.end();
 }

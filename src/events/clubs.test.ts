@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { after, before, test } from "node:test";
 import { handleUpdate } from "./admin.ts";
 import { COMMANDS } from "../bot/commands.ts";
-import { addressKey, nameKey, parseAddVenue, seedClubs, validateClubFile, type ClubFile } from "./clubs.ts";
+import { KIND_DETAILS, addressKey, nameKey, parseAddVenue, seedClubs, validateClubFile, type ClubFile } from "./clubs.ts";
 import { clubCard, MEMBERS_ONLY_LABEL, OUTSIDE_CITY_LABEL } from "./format.ts";
 import { activityForVenueType } from "./typeMap.ts";
 import { makeDb, TEST_URL } from "./testdb.ts";
@@ -49,11 +49,11 @@ test("keys: names ignore case, accents, punctuation and filler words; addresses 
   assert.equal(addressKey(null), null);
 });
 test("club card: labels for Arci members and outside the city; nothing else is claimed", () => {
-  assert.equal(MEMBERS_ONLY_LABEL, "только для членов Arci");
+  assert.equal(MEMBERS_ONLY_LABEL, "только для членов AICS/Arci");
   assert.equal(OUTSIDE_CITY_LABEL, "за городом");
   const c = clubCard({ name: "Fuori Orario", address: "Via Don Minzoni 96/B", website: "https://fuoriorariotaneto.com", kind_label: "живая музыка", members_only: true, outside_city: true });
   assert.match(c, /^🪩 <b>Fuori Orario<\/b>/);
-  assert.match(c, /живая музыка · только для членов Arci · за городом/);
+  assert.match(c, /живая музыка · только для членов AICS\/Arci · за городом/);
   const plain = clubCard({ name: "Club 500", address: null, kind_label: "дискотека" });
   assert.doesNotMatch(plain, /Arci|за городом|📍/);
 });
@@ -139,7 +139,7 @@ test("/venues clubs parma lists the cards; plain /venues does not mix clubs in; 
   const all = t.sent.join("\n");
   assert.match(all, /Клубы · parma: 21/);
   assert.match(all, /🪩 <b>Fuori Orario<\/b>/);
-  assert.match(all, /только для членов Arci/);
+  assert.match(all, /только для членов AICS\/Arci/);
   assert.match(all, /за городом/);
   assert.match(all, /Ratafià/);
   const t2 = tg();
@@ -198,6 +198,50 @@ test("milano seed: 19 rows in city milano, Parma untouched, merge with an existi
   await handleUpdate(msg("/venues clubs milano"), { db: h.db, env: ENV, f: t.f });
   const all = t.sent.join("\n");
   assert.match(all, /Клубы · milano: 19/);
-  assert.match(all, /Circolo Magnolia[\s\S]*только для членов Arci · за городом/);
+  assert.match(all, /Circolo Magnolia[\s\S]*только для членов AICS\/Arci · за городом/);
   assert.doesNotMatch(all, /Fuori Orario/);
+});
+
+// ---- Bologna -------------------------------------------------------------------------------------
+const bologna = file("bologna");
+test("clubs_bologna.json is valid: 19 venues, all with an address; flags and kinds as in the brief", () => {
+  assert.deepEqual(validateClubFile(bologna), []);
+  assert.equal(bologna.city, "bologna");
+  assert.equal(bologna.venues.length, 19);
+  assert.ok(bologna.venues.every((v) => v.address));
+  assert.deepEqual(bologna.venues.filter((v) => v.members_only).map((v) => v.name).sort(), ["Freakout Club", "Link", "Locomotiv Club", "Studio 54"]);
+  assert.equal(bologna.venues.some((v) => v.outside_city), false);
+  const by = (n: string) => bologna.venues.find((v) => v.name === n)!;
+  assert.deepEqual([by("Link").kind_detail, by("Matis Club").kind_detail, by("Ex Centrale").kind_detail, by("Cassero LGBTI+ Center").kind_detail, by("Estragon").kind_detail], ["techno", "dinner_club", "cultural_center", "arci", "live"]);
+  assert.deepEqual([by("Kindergarten").website, by("Locomotiv Club").website, by("Estragon").website], ["https://derkindergarten.it", "https://locomotivclub.it", "https://www.estragon.it"]);
+  assert.deepEqual(by("Clique Club").aliases, ["Giostrà"]);
+  assert.ok(bologna.venues.every((v) => (KIND_DETAILS as readonly string[]).includes(v.kind_detail)));
+});
+
+test("bologna seed: merge by alias and by name+address, a same-name-other-address row is reported, other cities untouched, idempotent; /venues clubs bologna; totals per city", { skip }, async () => {
+  await h.db.query("DELETE FROM venues");
+  await seedClubs(h.db, parma);
+  await seedClubs(h.db, milano);
+  await h.db.query("INSERT INTO venues (city, name, type, address, website) VALUES ('bologna', 'Giostrà', 'club', NULL, NULL), ('bologna', 'Estragon', 'club', 'Via Stalingrado 83, 40128 Bologna', 'https://old.example'), ('bologna', 'Link', 'club', 'Via Roma 1, Bologna', NULL)");
+  const r = await seedClubs(h.db, bologna);
+  assert.deepEqual([r.total, r.created, r.updated, r.unchanged], [19, 16, 2, 0]);
+  assert.deepEqual(r.merged.map((m) => m.existing).sort(), ["Estragon", "Giostrà"]);
+  assert.deepEqual(r.conflicts, [{ file: "Link", existing: "Link" }]); // same name at another address: reported, not overwritten
+  const rows = await clubs("bologna");
+  assert.equal(rows.length, 19);
+  const cl = rows.find((x) => x.name === "Clique Club");
+  assert.deepEqual([cl.aliases, cl.address], [["Giostrà"], "Via Enrico Mattei 46/L, Bologna"]);
+  assert.equal(rows.some((x) => x.name === "Giostrà"), false);
+  assert.equal(rows.find((x) => x.name === "Estragon").website, "https://www.estragon.it");
+  assert.equal(rows.find((x) => x.name === "Link").address, "Via Roma 1, Bologna");
+  const again = await seedClubs(h.db, bologna);
+  assert.deepEqual([again.created, again.updated, again.unchanged, again.conflicts.length], [0, 0, 18, 1]);
+  const t = tg();
+  await handleUpdate(msg("/venues clubs bologna"), { db: h.db, env: ENV, f: t.f });
+  const all = t.sent.join("\n");
+  assert.match(all, /Клубы · bologna: 19/);
+  assert.match(all, /Locomotiv Club[\s\S]*только для членов AICS\/Arci/);
+  assert.doesNotMatch(all, /за городом|Fuori Orario|Plastic/);
+  const per = (await h.db.query("SELECT city, count(*)::int n FROM venues WHERE type = 'club' GROUP BY city ORDER BY city")).rows;
+  assert.deepEqual(per.map((x) => [x.city, x.n]), [["bologna", 19], ["milano", 19], ["parma", 21]]);
 });
