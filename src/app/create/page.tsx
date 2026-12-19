@@ -2,15 +2,16 @@
 
 import { useCallback, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ACTIVITIES, ActivityId, Place, activityLabel, formatWhen, peopleLabel } from "@/lib/data";
-import { ApiError, api, useApi } from "@/lib/api";
+import { ACTIVITIES, ActivityId, activityLabel, formatWhen, peopleLabel } from "@/lib/data";
+import { ApiError, api } from "@/lib/api";
 import { useStore } from "@/lib/store";
-import { defaultLocal, romeLocalToIso } from "@/lib/time";
+import { MAX_PLACE_LENGTH, cleanPlace, dateLabel, dayToIso } from "@/lib/calendar";
 import { haptic } from "@/lib/telegram";
 import { markReplace } from "@/lib/nav";
 import { useBackHandler } from "@/lib/useBack";
 import { Icon } from "@/components/Icon";
-import { Button, Header, Option, Skeleton, WizardProgress } from "@/components/ui";
+import { DatePickerSheet } from "@/components/DatePickerSheet";
+import { Button, Header, Option, WizardProgress } from "@/components/ui";
 
 const TITLES = ["Какая встреча?", "Детали встречи", "Всё верно?"];
 const inputCls = "w-full rounded-2xl border border-line bg-cream px-4 text-sm outline-none placeholder:text-muted focus:border-navy";
@@ -43,10 +44,10 @@ export default function Create() {
   const [step, setStep] = useState(0);
   const [dir, setDir] = useState<"fwd" | "back">("fwd");
   const [activity, setActivity] = useState<ActivityId | null>(null);
-  const [placeId, setPlaceId] = useState("");
-  const [custom, setCustom] = useState(false);
-  const [customPlace, setCustomPlace] = useState("");
-  const [when, setWhen] = useState(defaultLocal());
+  const [place, setPlace] = useState("");
+  const [day, setDay] = useState<string | null>(null); // "YYYY-MM-DD", nothing is preselected
+  const [time, setTime] = useState(""); // "HH:MM", a meetup needs a start time
+  const [calendarOpen, setCalendarOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [min, setMin] = useState(2);
@@ -56,12 +57,10 @@ export default function Create() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  const placesApi = useApi<Place[]>(activity ? `/api/places?type=${activity}` : null);
-  const places = placesApi.data ?? [];
-
-  const iso = romeLocalToIso(when);
+  const placeName = cleanPlace(place);
+  const iso = day && time ? dayToIso(day, time) : null; // the time is read as Rome time
   const inFuture = !!iso && new Date(iso).getTime() > openedAt + 5 * 60_000;
-  const placeOk = custom ? customPlace.trim().length > 1 : !!placeId;
+  const placeOk = placeName.length > 1; // the server needs a place to create a meetup (see report)
   const canNext = (step === 0 && !!activity) || (step === 1 && placeOk && inFuture) || step === 2;
   const last = step === TITLES.length - 1;
 
@@ -70,15 +69,12 @@ export default function Create() {
     setStep((s) => s - 1);
   }, []);
   // On step 2 and 3 the header arrow and Telegram's BackButton step back inside the wizard; on step 1 they leave it.
-  useBackHandler(step > 0 && !busy ? goBackStep : null);
+  // The calendar sheet is closed first; only then does "back" step back.
+  const closeCalendar = useCallback(() => setCalendarOpen(false), []);
+  useBackHandler(calendarOpen ? closeCalendar : step > 0 && !busy ? goBackStep : null);
 
   const pickType = (id: ActivityId) => {
-    if (id !== activity) {
-      setActivity(id);
-      setPlaceId("");
-      setCustom(false);
-      setCustomPlace("");
-    }
+    if (id !== activity) setActivity(id);
   };
   const changeMin = (n: number) => {
     setMin(n);
@@ -88,8 +84,6 @@ export default function Create() {
     setMax(n);
     if (min > n) setMin(n);
   };
-
-  const placeName = custom ? customPlace.trim() : (places.find((p) => p.id === placeId)?.name ?? "");
 
   const next = () => {
     if (!last) {
@@ -106,8 +100,8 @@ export default function Create() {
       const { id } = await api<{ id: string }>("/api/meetups", {
         body: {
           activityType: activity,
-          placeId: custom ? null : placeId,
-          customPlace: custom ? customPlace.trim() : null,
+          placeId: null,
+          customPlace: placeName,
           scheduledAt: iso,
           title: title.trim() || null,
           description: description.trim() || null,
@@ -151,49 +145,42 @@ export default function Create() {
         {step === 1 && activity && (
           <div className="space-y-6">
             <Field label="Место">
-              <div className="space-y-2">
-                {placesApi.loading && !placesApi.data && <Skeleton className="h-12" />}
-                {places.map((p) => (
-                  <button
-                    key={p.id}
-                    onClick={() => {
-                      setPlaceId(p.id);
-                      setCustom(false);
-                    }}
-                    className={`press flex w-full items-center justify-between rounded-2xl border px-4 py-3 text-left text-sm ${
-                      !custom && placeId === p.id ? "border-navy bg-cream" : "border-line bg-cream/60"
-                    }`}
-                  >
-                    <span>
-                      {p.name}
-                      <span className="block text-xs text-muted">{p.startsAt ? formatWhen(p.startsAt) : p.address}</span>
-                    </span>
-                    {!custom && placeId === p.id && <Icon name="check" size={16} />}
-                  </button>
-                ))}
-                <button
-                  onClick={() => setCustom(true)}
-                  className={`press flex w-full items-center justify-between rounded-2xl border px-4 py-3 text-left text-sm ${custom ? "border-navy bg-cream" : "border-line bg-cream/60"}`}
-                >
-                  Своё место {custom && <Icon name="check" size={16} />}
-                </button>
-                {custom && (
-                  <input
-                    autoFocus
-                    value={customPlace}
-                    onChange={(e) => setCustomPlace(e.target.value)}
-                    maxLength={120}
-                    placeholder="Название или адрес"
-                    className={`${inputCls} step-in h-12`}
-                  />
-                )}
-              </div>
+              <input
+                value={place}
+                onChange={(e) => setPlace(e.target.value)}
+                onFocus={(e) => {
+                  // keep the field in view above the iOS keyboard; no autofocus, so the keyboard never pops over the animation
+                  const el = e.currentTarget;
+                  setTimeout(() => el.scrollIntoView({ block: "center", behavior: "smooth" }), 300);
+                }}
+                maxLength={MAX_PLACE_LENGTH}
+                enterKeyHint="done"
+                placeholder="Например, Parco Ducale или кафе рядом с Пилоттой"
+                className={`${inputCls} h-12`}
+              />
             </Field>
 
-            <Field label="Когда (время Пармы)">
-              <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} className={`${inputCls} h-12`} />
-              {!inFuture && <p className="mt-2 text-xs text-gold">Выберите время в будущем.</p>}
-            </Field>
+            <div>
+              <span className="mb-2 block text-[11px] uppercase tracking-wider text-muted">Когда (время Пармы)</span>
+              <button
+                onClick={() => setCalendarOpen(true)}
+                className={`press flex w-full items-center justify-between rounded-2xl border px-4 py-3 text-left ${day ? "border-navy bg-cream" : "border-line bg-cream/60"}`}
+              >
+                <span>
+                  <span className="block font-serif text-lg">{day ? dateLabel(day) : "Выбрать дату"}</span>
+                  {!day && <span className="block text-xs text-muted">Откроется календарь</span>}
+                </span>
+                {day ? <Icon name="check" size={16} /> : <Icon name="calendar" size={18} className="text-gold" />}
+              </button>
+              <input
+                type="time"
+                aria-label="Время начала"
+                value={time}
+                onChange={(e) => setTime(e.target.value)}
+                className={`${inputCls} mt-2 h-12`}
+              />
+              {day && time && !inFuture && <p className="mt-2 text-xs text-gold">Выберите время в будущем.</p>}
+            </div>
 
             <Field label="Минимум человек, включая вас">
               <Stepper value={min} onChange={changeMin} min={2} max={30} />
@@ -250,6 +237,16 @@ export default function Create() {
           </div>
         )}
       </div>
+
+      <DatePickerSheet
+        open={calendarOpen}
+        value={day}
+        onClose={closeCalendar}
+        onConfirm={(k) => {
+          setDay(k);
+          setCalendarOpen(false);
+        }}
+      />
 
       <div className="sticky bottom-0 bg-page px-5 pb-6 pt-3">
         <Button onClick={next} disabled={!canNext} busy={busy}>
