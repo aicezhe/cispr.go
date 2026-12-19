@@ -1,6 +1,7 @@
 // Venue registry: data/venues_parma.json -> venues + one event_source per venue with an exhibitions page + seed exhibitions.
 import type { Queryable } from "./db.ts";
 import { hostOf } from "./normalize.ts";
+import { parsePrice } from "./price.ts";
 import { MANUAL_EXHIBITIONS, SEED_SOURCE_NAME } from "./sources.ts";
 import { fingerprint } from "./text.ts";
 import { endOfRomeDay, parseDay, startOfRomeDay } from "./time.ts";
@@ -37,6 +38,16 @@ export function validateVenueFile(f: VenueFile): string[] {
 }
 
 const FETCH_METHOD: Record<string, string> = { llm: "html_llm", ical: "ical" };
+
+/** Problems in data/exhibitions.json (a description wins over the model, so it must be clean). */
+export function validateSeedExhibitions(list: typeof MANUAL_EXHIBITIONS = MANUAL_EXHIBITIONS): string[] {
+  const errs: string[] = [];
+  for (const x of list) {
+    if (x.description !== undefined && (!x.description.trim() || x.description.length > 200 || /[<>]/.test(x.description))) errs.push(`${x.title}: description must be 1-200 chars without HTML`);
+    if (x.price !== undefined && parsePrice(x.price).type === "unknown") errs.push(`${x.title}: price «${x.price}» is not understood`);
+  }
+  return errs;
+}
 
 export async function seedVenues(q: Queryable, f: VenueFile): Promise<{ venues: number; sources: number; exhibitions: number; updated: number }> {
   const bad = validateVenueFile(f);
@@ -79,7 +90,10 @@ export async function seedVenues(q: Queryable, f: VenueFile): Promise<{ venues: 
   );
   const seedSrc = (await q.query("SELECT id FROM event_sources WHERE city = $1 AND name = $2", [f.city, SEED_SOURCE_NAME])).rows[0].id;
   let inserted = 0, updated = 0;
+  const badSeed = validateSeedExhibitions();
+  if (badSeed.length) throw new Error("data/exhibitions.json: " + badSeed.join("; "));
   for (const x of MANUAL_EXHIBITIONS) {
+    const pr = x.price ? parsePrice(x.price) : null;
     const start = startOfRomeDay(parseDay(x.start));
     const end = endOfRomeDay(parseDay(x.end));
     const fp = fingerprint(x.title, x.place, start);
@@ -90,6 +104,7 @@ export async function seedVenues(q: Queryable, f: VenueFile): Promise<{ venues: 
         `UPDATE events SET start_at = $2, end_at = $3, place_name = $4, fingerprint = $5, venue_id = $6, added_by = 'seed', all_day = true, updated_at = now() WHERE id = $1`,
         [old.rows[0].id, start, end, x.place, fp, venueId],
       );
+      await applyHandData(q, old.rows[0].id, x.description, pr);
       updated++;
     } else {
       const r = await q.query(
@@ -99,9 +114,21 @@ export async function seedVenues(q: Queryable, f: VenueFile): Promise<{ venues: 
       );
       if (r.rows[0]) {
         inserted++;
+        await applyHandData(q, r.rows[0].id, x.description, pr);
         await q.query("INSERT INTO event_source_links (event_id, source_id, source_url) VALUES ($1,$2,'seed') ON CONFLICT DO NOTHING", [r.rows[0].id, seedSrc]);
       }
     }
   }
   return { venues: f.venues.length, sources, exhibitions: inserted, updated };
+}
+
+// Hand-entered description and price from data/exhibitions.json win over the model and over source values.
+async function applyHandData(q: Queryable, id: string, description: string | undefined, pr: ReturnType<typeof parsePrice> | null) {
+  if (description) {
+    await q.query(
+      "UPDATE events SET description_short = $2, description_by = 'manual', description_evidence = NULL, description_generated_at = now() WHERE id = $1",
+      [id, description.trim()],
+    );
+  }
+  if (pr && pr.type !== "unknown") await q.query("UPDATE events SET price_type = $2, price_from = $3, price_to = $4 WHERE id = $1", [id, pr.type, pr.from, pr.to]);
 }

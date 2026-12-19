@@ -23,8 +23,8 @@ test("the handler lists match the real parsers (no stale entries, no missing one
   const p = parseMessage("/definitely_not_a_command", ctx);
   assert.deepEqual(p, { action: "help", unknown: true });
   // every command of the registry that is public/hidden is in the list, and admin ones are not
-  for (const c of COMMANDS.filter((c) => c.kind !== "admin")) assert.ok((PUBLIC_COMMANDS_HANDLED as readonly string[]).includes(c.name));
-  for (const c of COMMANDS.filter((c) => c.kind === "admin")) assert.ok(ADMIN_COMMANDS_HANDLED.map((x) => x.slice(1)).includes(c.name));
+  for (const c of COMMANDS.filter((c) => c.kind === "public" || c.kind === "hidden")) assert.ok((PUBLIC_COMMANDS_HANDLED as readonly string[]).includes(c.name));
+  for (const c of COMMANDS.filter((c) => c.kind === "admin" || c.kind === "admin_hidden")) assert.ok(ADMIN_COMMANDS_HANDLED.map((x) => x.slice(1)).includes(c.name));
   for (const a of ADMIN_COMMANDS_HANDLED) assert.ok(!(PUBLIC_COMMANDS_HANDLED as readonly string[]).includes(a.slice(1)));
 });
 
@@ -40,6 +40,7 @@ test("scope separation: default scope has public commands only, the admin chat h
   assert.ok((adm.body.commands as unknown[]).length <= 100);
   for (const a of ["sources", "venues", "venue", "pending", "trust", "untrust", "ban", "unban", "preview", "addevent", "cancel"]) assert.ok(!names(def).includes(a));
   assert.ok(!names(def).includes("start") && !names(adm).includes("start")); // hidden stays hidden
+  for (const d of ["describe", "redescribe", "describe_info"]) assert.ok(!names(def).includes(d) && !names(adm).includes(d)); // admin_hidden: in no menu
 });
 
 test("without ADMIN_TELEGRAM_ID the admin menu is skipped with a warning", () => {

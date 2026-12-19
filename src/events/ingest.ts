@@ -10,6 +10,7 @@ import { matchEvent, matchExhibition, mergeFields, supersededRanges, type Existi
 import { normalizeItem, type SourceCtx } from "./normalize.ts";
 import { addDays, endOfRomeDay, parseDay, romeDate, startOfRomeDay } from "./time.ts";
 import { sendAdmin } from "./tg.ts";
+import { describePass, type DescribeReport, type PassOptions } from "./describe.ts";
 import type { Env } from "./types.ts";
 import type { Category, City, NormEvent, PriceType, RawItem, SourceRow, Window } from "./types.ts";
 
@@ -76,13 +77,14 @@ export function rowToExisting(r: any): Existing { // eslint-disable-line @typesc
     priceFrom: num(r.price_from),
     priceTo: num(r.price_to),
     url: r.url,
-    descriptionShort: r.description_short,
+    descriptionShort: r.description_by === "llm" ? null : r.description_short, // a model text counts as empty: a source's own text replaces it
+    descriptionBy: r.description_by ?? null,
     sourceUrl: "",
   };
 }
 
 const COLS = `e.id, e.fingerprint, e.status, e.city, e.title, e.start_at, e.end_at, e.all_day, e.place_name, e.address, e.category,
-  e.price_type, e.price_from, e.price_to, e.url, e.description_short, e.primary_source_id, e.venue_id, COALESCE(s.trust_rank, 99) AS primary_rank`;
+  e.price_type, e.price_from, e.price_to, e.url, e.description_short, e.description_by, e.primary_source_id, e.venue_id, COALESCE(s.trust_rank, 99) AS primary_rank`;
 
 const PATCH_COLS: Record<string, string> = {
   title: "title", startAt: "start_at", endAt: "end_at", allDay: "all_day", placeName: "place_name", address: "address", category: "category",
@@ -136,9 +138,16 @@ export async function upsertBatch(q: Queryable, src: SourceRow, runId: string | 
       }
       const sets: string[] = [];
       const vals: unknown[] = [];
+      // a hand-written (admin/user) description is never replaced by a source one; a source text replaces an LLM one
+      const handWritten = t.descriptionBy === "manual" || t.descriptionBy === "user";
+      if (patch.descriptionShort !== undefined && handWritten) patch.descriptionShort = undefined;
       for (const [k, v] of Object.entries(patch)) {
+        if (v === undefined) continue;
         vals.push(v);
         sets.push(`${PATCH_COLS[k]} = $${vals.length}`);
+      }
+      if (patch.descriptionShort !== undefined) {
+        sets.push(`description_by = NULL, description_evidence = NULL, description_source_url = NULL, description_source_hash = NULL, description_generated_at = NULL, description_prompt_version = NULL`);
       }
       if (m.kind === "review" && t.status === "ok") sets.push(`status = 'needs_review'`);
       if (takesPrimary) {
@@ -323,11 +332,11 @@ export async function supersedePass(db: Db, city: City, dry: boolean): Promise<n
   }, dry);
 }
 
-export type IngestReport = { window: { from: string; to: string }; backfill: boolean; dry: boolean; sources: SourceReport[]; superseded: number };
+export type IngestReport = { window: { from: string; to: string }; backfill: boolean; dry: boolean; sources: SourceReport[]; superseded: number; descriptions: DescribeReport | null };
 
 export async function runIngest(
   db: Db,
-  o: { city?: City; from?: string; to?: string; dry?: boolean; now?: Date; fetcher?: Fetcher; llm?: Llm | null; horizonEnd?: string; onlySource?: string; batchSize?: number; notify?: (n: ExhibitionNote[]) => Promise<void>; cadence?: "daily" | "weekly" },
+  o: { city?: City; from?: string; to?: string; dry?: boolean; now?: Date; fetcher?: Fetcher; llm?: Llm | null; horizonEnd?: string; onlySource?: string; batchSize?: number; notify?: (n: ExhibitionNote[]) => Promise<void>; cadence?: "daily" | "weekly"; describe?: PassOptions | false },
 ): Promise<IngestReport> {
   const now = o.now ?? new Date();
   const w = await resolveWindow(db, { from: o.from, to: o.to, now, horizonEnd: o.horizonEnd });
@@ -344,7 +353,16 @@ export async function runIngest(
   let superseded = 0;
   for (const c of new Set(sources.map((s) => s.city))) superseded += await supersedePass(db, c, !!o.dry);
   if (!o.dry && w.backfill && reports.some((r) => r.status === "ok")) await setState(db, "ingest:backfill_done", { at: now.toISOString(), to: romeDate(w.to) });
-  return { window: { from: romeDate(w.from), to: romeDate(w.to) }, backfill: w.backfill, dry: !!o.dry, sources: reports, superseded };
+  // description enrichment: real runs only; without ANTHROPIC_API_KEY it returns null and nothing happens
+  let descriptions: DescribeReport | null = null;
+  if (!o.dry && o.describe !== false) {
+    try {
+      descriptions = await describePass(db, { fetcher, now, city: o.city, ...(o.describe || {}) });
+    } catch (e) {
+      console.error("describe pass failed:", (e as Error).message);
+    }
+  }
+  return { window: { from: romeDate(w.from), to: romeDate(w.to) }, backfill: w.backfill, dry: !!o.dry, sources: reports, superseded, descriptions };
 }
 
 // ---- monitoring ----------------------------------------------------------------------------------

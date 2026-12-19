@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildDigest, digestButton, eventLine, header, priceLabel, splitLines, TG_LIMIT, type DigestEvent } from "./format.ts";
+import { buildDigest, dayBlock, digestButton, eventLine, exhibitionBlock, header, isSameDay, priceLabel, splitLines, TG_LIMIT, type DigestEvent } from "./format.ts";
 import { dayMonth, romeLocal } from "./time.ts";
 
 const SAT = romeLocal(2026, 12, 19, 7, 30); // Saturday
@@ -11,8 +11,8 @@ const e = (o: Partial<DigestEvent> = {}): DigestEvent => ({
   priceType: "unknown", priceFrom: null, priceTo: null, url: "https://www.teatroregioparma.it/carmen", ...o,
 });
 
-test("header: city declension, weekday, genitive month", () => {
-  assert.equal(header("parma", SAT), "🗓 <b>Сегодня в Парме · сб, 19 декабря</b>");
+test("header: city declension, genitive month and year", () => {
+  assert.equal(header("parma", SAT), "🗓 <b>Сегодня в Парме · 19 декабря 2026</b>");
   assert.match(header("milano", SAT), /в Милане/);
   assert.match(header("bologna", SAT), /в Болонье/);
 });
@@ -56,14 +56,46 @@ test("sorted by time, at most 8 lines, the rest under «Ещё»", () => {
   assert.deepEqual(times, [...times].sort());
   assert.match(text, /\nЕщё: .*Evento/);
 });
-test("all-day and multi-day go to «Ещё», multi-day with «до {date}»", () => {
+test("multi-day non-exhibitions go to «Ещё» with «до {date}»; exhibitions get their own block", () => {
+  const fair = e({ title: "Fiera", category: "market", allDay: true, startAt: romeLocal(2026, 12, 15, 0), endAt: romeLocal(2026, 12, 24, 23, 59), url: null });
   const exhibition = e({ title: "LEI", category: "exhibition", allDay: true, startAt: romeLocal(2026, 12, 1, 0), endAt: romeLocal(2027, 3, 8, 23, 59), url: null });
   const timed = e({ title: "Concerto" });
-  const d = buildDigest("parma", SAT, [exhibition, timed]);
+  const d = buildDigest("parma", SAT, [exhibition, timed, fair]);
   const text = d.messages.join("\n");
-  assert.match(text, /Ещё: LEI \(до 8 марта\)/);
+  assert.match(text, /Ещё: Fiera \(до 24 декабря\)/);
   assert.equal(d.lines, 1);
   assert.ok(!/\d\d:\d\d · LEI/.test(text));
+  assert.ok(!/Ещё:.*LEI/.test(text));
+});
+test("exhibition block: place, title · до date year · price, description, link", () => {
+  const x = e({ title: "AMOR LOCI", category: "exhibition", placeName: "Palazzo Pigorini", allDay: true, startAt: romeLocal(2026, 12, 1, 0), endAt: romeLocal(2027, 1, 31, 23, 59), priceType: "paid", priceFrom: 5, priceTo: 8, url: "https://example.org/amor?a=1&b=2", description: "Выставка о городе & его <жителях>." });
+  assert.deepEqual(exhibitionBlock(x), [
+    "📍 Palazzo Pigorini",
+    "<b>AMOR LOCI</b> · до 31 января 2027 · от €5",
+    "Выставка о городе &amp; его &lt;жителях&gt;.",
+    '🔗 <a href="https://example.org/amor?a=1&amp;b=2">Подробнее</a>',
+  ]);
+});
+test("exhibition block: unknown price and missing description/link are left out; description capped at 200", () => {
+  const x = e({ title: "LEI", category: "exhibition", allDay: true, startAt: romeLocal(2026, 12, 1, 0), endAt: romeLocal(2027, 3, 8, 23, 59), url: null });
+  assert.deepEqual(exhibitionBlock(x), ["📍 Teatro Regio", "<b>LEI</b> · до 8 марта 2027"]);
+  const long = exhibitionBlock({ ...x, description: "а".repeat(400) })[2];
+  assert.ok(long.length <= 200 && long.endsWith("…"));
+  assert.match(exhibitionBlock({ ...x, priceType: "free" })[1], /· бесплатно$/);
+});
+test("same-day counts exclude exhibitions and multi-day events", () => {
+  const ex = e({ category: "exhibition", allDay: true, startAt: romeLocal(2026, 12, 1, 0), endAt: romeLocal(2027, 3, 8, 23, 59) });
+  const multi = e({ category: "market", allDay: true, startAt: romeLocal(2026, 12, 15, 0), endAt: romeLocal(2026, 12, 24, 23, 59) });
+  assert.ok(isSameDay(e()) && !isSameDay(ex) && !isSameDay(multi));
+});
+test("an exhibition running several days is printed once in a multi-day answer", () => {
+  const x = e({ title: "LEI", category: "exhibition", allDay: true, startAt: romeLocal(2026, 12, 1, 0), endAt: romeLocal(2027, 3, 8, 23, 59) });
+  const seen = new Set<string>();
+  const sat = dayBlock([x], SAT, seen);
+  const sun = dayBlock([x], romeLocal(2026, 12, 20, 9), seen);
+  assert.equal(sat.exhibitions.length, 1);
+  assert.equal(sun.exhibitions.length, 0);
+  assert.equal(sun.count, 1);
 });
 test("no greetings or hashtags", () => {
   const text = buildDigest("parma", SAT, [e(), e()]).messages.join("\n");

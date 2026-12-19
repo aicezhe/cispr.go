@@ -25,14 +25,14 @@ export async function allowQuery(db: Queryable, userId: number, now = new Date()
 // ---- data: events with status ok, primary source active, that overlap the requested days (Rome)
 export async function loadEventsBetween(q: Queryable, city: City, fromKey: string, toKey: string): Promise<DigestEvent[]> {
   const r = await q.query(
-    `SELECT e.id, e.title, e.start_at, e.end_at, e.all_day, e.place_name, e.category, e.price_type, e.price_from, e.price_to, e.url, (e.submitted_by_telegram_id IS NOT NULL) AS by_users
+    `SELECT e.id, e.title, e.start_at, e.end_at, e.all_day, e.place_name, e.category, e.price_type, e.price_from, e.price_to, e.url, e.description_short, (e.submitted_by_telegram_id IS NOT NULL) AS by_users
      FROM events e JOIN event_sources s ON s.id = e.primary_source_id AND s.status = 'active'
      WHERE e.city = $1 AND e.status = 'ok' AND e.start_at <= $3 AND COALESCE(e.end_at, e.start_at) >= $2 ORDER BY e.start_at`,
     [city, startOfRomeDay(parseRomeDay(fromKey)), endOfRomeDay(parseRomeDay(toKey))],
   );
   return r.rows.map((x) => ({
     id: x.id, title: x.title, startAt: new Date(x.start_at), endAt: x.end_at ? new Date(x.end_at) : null, allDay: x.all_day, placeName: x.place_name,
-    category: x.category, priceType: x.price_type, priceFrom: x.price_from === null ? null : Number(x.price_from), priceTo: x.price_to === null ? null : Number(x.price_to), url: x.url, byUsers: x.by_users,
+    category: x.category, priceType: x.price_type, priceFrom: x.price_from === null ? null : Number(x.price_from), priceTo: x.price_to === null ? null : Number(x.price_to), url: x.url, description: x.description_short, byUsers: x.by_users,
   }));
 }
 
@@ -61,7 +61,8 @@ export async function answerDay(db: Queryable, city: City, day: Day, env: Env, t
     return { messages: ["Эта дата уже прошла."], buttons: buttonsFor(city, env, null), empty: true };
   }
   const events = await loadEventsBetween(db, city, ds[0], ds[ds.length - 1]);
-  const blocks = ds.map((k) => ({ k, b: dayBlock(events, at(k)) }));
+  const seen = new Set<string>(); // an exhibition running all weekend is printed once
+  const blocks = ds.map((k) => ({ k, b: dayBlock(events, at(k), seen) }));
   const total = blocks.reduce((n, x) => n + x.b.count, 0);
   if (!total) {
     return { messages: [`На ${esc(emptyDay(day))} в ${CITY_PREPOSITIONAL[city]} событий в базе нет.`], buttons: buttonsFor(city, env, null), empty: true };
@@ -71,7 +72,7 @@ export async function answerDay(db: Queryable, city: City, day: Day, env: Env, t
   for (const { k, b } of blocks) {
     lines.push("");
     if (day.kind === "weekend") lines.push(`<b>${esc(weekdayShort(at(k)))}, ${esc(dayMonth(at(k)))}</b>`);
-    lines.push(...(b.count ? b.lines : ["событий в базе нет"]));
+    lines.push(...(b.lines.length ? b.lines : [b.count ? "новых событий нет (выставки — выше)" : "событий в базе нет"]));
   }
   const top = blocks.map((x) => x.b.shown[0] ?? x.b.rest[0]).find(Boolean) ?? null;
   return { messages: splitLines(lines), buttons: buttonsFor(city, env, top?.id ?? null), empty: false };

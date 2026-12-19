@@ -9,6 +9,7 @@ import { upsertBatch } from "./ingest.ts";
 import { normalizeItem } from "./normalize.ts";
 import { MANUAL_SOURCE_NAME } from "./sources.ts";
 import { handlePublic } from "./answer.ts";
+import { DESCRIBE_COMMANDS, describeAdminReply } from "./describeAdmin.ts";
 import { handleAdminText, handleModerationCallback, handleSuggestCallback, handleSuggestCommand, handleSuggestText, handleUserAdminCommand, USER_ADMIN_COMMANDS } from "./suggest.ts";
 import type { ChatType } from "./query.ts";
 import { parseCity } from "./query.ts";
@@ -128,7 +129,7 @@ async function advance(c: Ctx, chat: number, text: string, dlg: Dialog) {
 }
 
 // Admin-only commands handled below (private chat with ADMIN_TELEGRAM_ID). src/bot/commands.ts checks its admin list against this.
-export const ADMIN_COMMANDS_HANDLED = ["/sources", "/venues", "/venue", "/preview", "/addevent", "/cancel", ...USER_ADMIN_COMMANDS] as const;
+export const ADMIN_COMMANDS_HANDLED = ["/sources", "/venues", "/venue", "/preview", "/addevent", "/cancel", ...DESCRIBE_COMMANDS, ...USER_ADMIN_COMMANDS] as const;
 
 export async function handleUpdate(u: Update, c: Ctx): Promise<void> {
   const cb = u.callback_query;
@@ -184,6 +185,7 @@ export async function handleUpdate(u: Update, c: Ctx): Promise<void> {
     return handlePublic(u as Parameters<typeof handlePublic>[0], c);
   }
   if ((USER_ADMIN_COMMANDS as readonly string[]).includes(cmd)) return handleUserAdminCommand(cmd, text, chat, c);
+  if ((DESCRIBE_COMMANDS as readonly string[]).includes(cmd)) return void (await sendMessage(chat, await describeAdminReply(cmd, text, { db: c.db, env: c.env, now: c.now, f: c.f }), undefined, c.env, c.f));
   if (cmd === "/sources") return void (await sendMessage(chat, await sourcesText(c.db), undefined, c.env, c.f));
   if (cmd === "/venues") return void (await sendMessage(chat, await venuesText(c.db, parseCity(text) ?? "parma"), undefined, c.env, c.f));
   if (cmd === "/venue") return void (await sendMessage(chat, await venueText(c.db, text.replace(/^\/venue(@\w+)?\s*/i, "")), undefined, c.env, c.f));
