@@ -14,7 +14,7 @@ import { handleSuggestCommand } from "./suggest.ts";
 import { answerCallback, editMessage, sendMessage, type Button } from "./tg.ts";
 import { romeDate } from "./time.ts";
 import { SUBMIT_TYPES, isActivityId } from "./typeMap.ts";
-import { editPlain, sendPlain } from "./tg.ts";
+import { editPlain, sendPlain, tg } from "./tg.ts";
 import { scrub } from "./guard.ts";
 import { CITIES, type City, type Env } from "./types.ts";
 
@@ -23,7 +23,7 @@ const TTL_MS = 30 * 60_000;
 export const STALE = "Меню устарело, нажми /events";
 
 export type Ctx = { db: Db; env: Env; f?: typeof fetch; now?: Date };
-export type FlowState = { city: City | null; day: Day | null; type: TypeChoice | null; cal: string | null; at: number };
+export type FlowState = { city: City | null; day: Day | null; type: TypeChoice | null; cal: string | null; at: number; page?: number };
 type CbMsg = { chat: { id: number }; message_id: number };
 type Cb = { id: string; from: { id: number; is_bot?: boolean }; data?: string; message?: CbMsg };
 type Msg = { chat: { id: number; type?: string }; from?: { id: number; is_bot?: boolean }; sender_chat?: unknown; text?: string; message_id?: number };
@@ -104,7 +104,7 @@ async function show(c: Ctx, chat: number, mid: number | null, st: FlowState, use
   let buttons: Button[][];
   const s = screenFor(st, pref, today);
   if (s.view === "result") {
-    const a = await answerDay(c.db, st.city!, st.day!, c.env, today, st.type);
+    const a = await answerDay(c.db, st.city!, st.day!, c.env, today, st.type, st.page ?? 0);
     messages = a.messages;
     buttons = a.buttons;
   } else {
@@ -172,6 +172,28 @@ export async function handleFlowCallback(cb: Cb, c: Ctx): Promise<void> {
   if (!st || now.getTime() - st.at > TTL_MS) return void (await ack(STALE));
 
   const [, kind, val] = data.split(":");
+  if (data === "f:p") {
+    // «Показать ещё»: the next cards come as a new message; the old one loses its button
+    if (!st.city || !st.day) return void (await ack(STALE));
+    await ack();
+    st.page = (st.page ?? 0) + 1;
+    const a = await answerDay(c.db, st.city, st.day, c.env, today, st.type, st.page);
+    await tg("editMessageReplyMarkup", { chat_id: chat, message_id: mid, reply_markup: { inline_keyboard: [] } }, c.env, c.f);
+    let carrier = mid;
+    for (let i = 0; i < a.messages.length; i++) {
+      const sent = await sendMessage(chat, a.messages[i], i === a.messages.length - 1 ? a.buttons : undefined, c.env, c.f);
+      if (sent.ok) carrier = sent.result.message_id;
+      else {
+        console.error(scrub(`[bot] flow sendMessage rejected by Telegram (${sent.code}): ${sent.description}; retrying as plain text`, c.env));
+        const plain = await sendPlain(chat, a.messages[i], i === a.messages.length - 1 ? a.buttons : undefined, c.env, c.f);
+        if (plain.ok) carrier = plain.result.message_id;
+      }
+    }
+    st.at = now.getTime();
+    await setState(c.db, KEY(chat, carrier), st);
+    return;
+  }
+  st.page = 0;
   if (data === "f:sg") {
     await ack();
     if (chat < 0) return void (await sendMessage(chat, "Предложить событие можно в личных сообщениях: напишите мне /suggest", undefined, c.env, c.f));

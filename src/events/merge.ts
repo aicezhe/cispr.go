@@ -30,7 +30,7 @@ export function matchEvent(incoming: NormEvent, candidates: Existing[]): Match {
   return { kind: "new" };
 }
 
-export type Patch = Partial<Pick<NormEvent, "title" | "startAt" | "endAt" | "allDay" | "placeName" | "address" | "category" | "priceType" | "priceFrom" | "priceTo" | "priceReduced" | "url" | "descriptionShort">>;
+export type Patch = Partial<Pick<NormEvent, "title" | "startAt" | "endAt" | "allDay" | "placeName" | "address" | "category" | "priceType" | "priceFrom" | "priceTo" | "priceReduced" | "priceWeekend" | "url" | "descriptionShort">>;
 
 // Field-level priority. A lower trust_rank number wins, field by field:
 //  - an incoming value replaces an existing one only if the incoming source ranks strictly better (smaller number);
@@ -64,11 +64,12 @@ export function mergeFields(existing: Existing, incoming: NormEvent, incomingRan
   set("address", incoming.address, !existing.address, !incoming.address);
   set("category", incoming.category, existing.category === "other", incoming.category === "other");
   if (incoming.priceType !== "unknown" && (existing.priceType === "unknown" || better)) {
-    if (existing.priceType !== incoming.priceType || existing.priceFrom !== incoming.priceFrom || existing.priceTo !== incoming.priceTo || (existing.priceReduced ?? null) !== (incoming.priceReduced ?? null)) {
+    if (existing.priceType !== incoming.priceType || existing.priceFrom !== incoming.priceFrom || existing.priceTo !== incoming.priceTo || (existing.priceReduced ?? null) !== (incoming.priceReduced ?? null) || (existing.priceWeekend ?? null) !== (incoming.priceWeekend ?? null)) {
       patch.priceType = incoming.priceType;
       patch.priceFrom = incoming.priceFrom;
       patch.priceTo = incoming.priceTo;
       patch.priceReduced = incoming.priceReduced ?? null;
+      patch.priceWeekend = incoming.priceWeekend ?? null;
     }
   }
   set("url", incoming.url, !existing.url, !incoming.url);

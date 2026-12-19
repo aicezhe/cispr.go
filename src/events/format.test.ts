@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildDigest, dayBlock, digestButton, eventLine, exhibitionBlock, header, isSameDay, priceLabel, splitLines, TG_LIMIT, type DigestEvent } from "./format.ts";
+import { buildDigest, dayBlock, digestButton, eventLine, header, isSameDay, priceLabel, splitLines, TG_LIMIT, type DigestEvent } from "./format.ts";
 import { dayMonth, romeLocal } from "./time.ts";
 
 const SAT = romeLocal(2026, 12, 19, 7, 30); // Saturday
@@ -67,22 +67,6 @@ test("multi-day non-exhibitions go to «Ещё» with «до {date}»; exhibitio
   assert.equal(d.lines, 1);
   assert.ok(!/\d\d:\d\d · LEI/.test(text));
   assert.ok(!/Ещё:.*LEI/.test(text));
-});
-test("exhibition block: place, title · до date year · price, description, link", () => {
-  const x = e({ title: "AMOR LOCI", category: "exhibition", placeName: "Palazzo Pigorini", allDay: true, startAt: romeLocal(2026, 12, 1, 0), endAt: romeLocal(2027, 1, 31, 23, 59), priceType: "paid", priceFrom: 5, priceTo: 8, url: "https://example.org/amor?a=1&b=2", description: "Выставка о городе & его <жителях>." });
-  assert.deepEqual(exhibitionBlock(x), [
-    "📍 Palazzo Pigorini",
-    "<b>AMOR LOCI</b> · до 31 января 2027 · €5–8",
-    "Выставка о городе &amp; его &lt;жителях&gt;.",
-    '🔗 <a href="https://example.org/amor?a=1&amp;b=2">Подробнее</a>',
-  ]);
-});
-test("exhibition block: unknown price and missing description/link are left out; description capped at 200", () => {
-  const x = e({ title: "LEI", category: "exhibition", allDay: true, startAt: romeLocal(2026, 12, 1, 0), endAt: romeLocal(2027, 3, 8, 23, 59), url: null });
-  assert.deepEqual(exhibitionBlock(x), ["📍 Teatro Regio", "<b>LEI</b> · до 8 марта 2027"]);
-  const long = exhibitionBlock({ ...x, description: "а".repeat(400) })[2];
-  assert.ok(long.length <= 200 && long.endsWith("…"));
-  assert.match(exhibitionBlock({ ...x, priceType: "free" })[1], /· бесплатно$/);
 });
 test("same-day counts exclude exhibitions and multi-day events", () => {
   const ex = e({ category: "exhibition", allDay: true, startAt: romeLocal(2026, 12, 1, 0), endAt: romeLocal(2027, 3, 8, 23, 59) });

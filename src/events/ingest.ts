@@ -77,6 +77,7 @@ export function rowToExisting(r: any): Existing { // eslint-disable-line @typesc
     priceFrom: num(r.price_from),
     priceTo: num(r.price_to),
     priceReduced: num(r.price_reduced),
+    priceWeekend: num(r.price_weekend),
     url: r.url,
     descriptionShort: r.description_by === "llm" ? null : r.description_short, // a model text counts as empty: a source's own text replaces it
     descriptionBy: r.description_by ?? null,
@@ -85,11 +86,11 @@ export function rowToExisting(r: any): Existing { // eslint-disable-line @typesc
 }
 
 const COLS = `e.id, e.fingerprint, e.status, e.city, e.title, e.start_at, e.end_at, e.all_day, e.place_name, e.address, e.category,
-  e.price_type, e.price_from, e.price_to, e.price_reduced, e.url, e.description_short, e.description_by, e.primary_source_id, e.venue_id, COALESCE(s.trust_rank, 99) AS primary_rank`;
+  e.price_type, e.price_from, e.price_to, e.price_reduced, e.price_weekend, e.url, e.description_short, e.description_by, e.primary_source_id, e.venue_id, COALESCE(s.trust_rank, 99) AS primary_rank`;
 
 const PATCH_COLS: Record<string, string> = {
   title: "title", startAt: "start_at", endAt: "end_at", allDay: "all_day", placeName: "place_name", address: "address", category: "category",
-  priceType: "price_type", priceFrom: "price_from", priceTo: "price_to", priceReduced: "price_reduced", url: "url", descriptionShort: "description_short",
+  priceType: "price_type", priceFrom: "price_from", priceTo: "price_to", priceReduced: "price_reduced", priceWeekend: "price_weekend", url: "url", descriptionShort: "description_short",
 };
 
 export type ExhibitionNote = { kind: "new" | "dates"; id: string; title: string; place: string; start: Date; end: Date | null; url: string | null; oldStart?: Date; oldEnd?: Date | null };
@@ -117,9 +118,9 @@ export async function upsertBatch(q: Queryable, src: SourceRow, runId: string | 
     if (m.kind === "new") {
       const fp = fingerprint(ev.title, ev.placeName, ev.startAt);
       const r = await q.query(
-        `INSERT INTO events (city, title, start_at, end_at, all_day, place_name, address, category, price_type, price_from, price_to, price_reduced, url, description_short, fingerprint, primary_source_id, status, venue_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$18,$12,$13,$14,$15,$16,$17) ON CONFLICT (fingerprint) DO NOTHING RETURNING id`,
-        [ev.city, ev.title, ev.startAt, ev.endAt, ev.allDay, ev.placeName, ev.address, ev.category, ev.priceType, ev.priceFrom, ev.priceTo, ev.url, ev.descriptionShort, fp, src.id, opts.exhibition ? "needs_review" : "ok", opts.venueId ?? null, ev.priceReduced ?? null],
+        `INSERT INTO events (city, title, start_at, end_at, all_day, place_name, address, category, price_type, price_from, price_to, price_reduced, price_weekend, url, description_short, fingerprint, primary_source_id, status, venue_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$18,$19,$12,$13,$14,$15,$16,$17) ON CONFLICT (fingerprint) DO NOTHING RETURNING id`,
+        [ev.city, ev.title, ev.startAt, ev.endAt, ev.allDay, ev.placeName, ev.address, ev.category, ev.priceType, ev.priceFrom, ev.priceTo, ev.url, ev.descriptionShort, fp, src.id, opts.exhibition ? "needs_review" : "ok", opts.venueId ?? null, ev.priceReduced ?? null, ev.priceWeekend ?? null],
       );
       if (!r.rows[0]) continue; // lost a race with a parallel run; the next run merges it
       eventId = r.rows[0].id;

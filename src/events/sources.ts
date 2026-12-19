@@ -114,6 +114,13 @@ export const SEED_SOURCES: SeedSource[] = [
 // outranks them). Dates come from the brief; "verified" says whether the venue's own page confirmed them on 2026-12-19.
 export const SEED_SOURCE_NAME = "Seed (hand-entered)";
 export const MANUAL_SOURCE_NAME = "Manual (admin)";
-export type SeedExhibition = { title: string; place: string; venue: string | null; start: string; end: string; verified: boolean; evidence: string; description?: string; price?: string };
+// Optional hand-typed facts (data/exhibitions.json); a missing field stays empty, nothing is guessed:
+//   description (≤200, no HTML) · price_text (parsed: "intero € 8; ridotto € 5", "feriale € 13; festivo € 15", "ingresso libero") or price_full / price_reduced / price_weekend (numbers)
+//   price_note (free text shown after the price) · permanent (true = permanent exposition, no end date needed) · address (override of the venue's address) · official_url (https)
+export type SeedExhibition = {
+  title: string; place: string; venue: string | null; start: string; end?: string | null; verified: boolean; evidence: string;
+  description?: string; price?: string; price_text?: string; price_full?: number; price_reduced?: number; price_weekend?: number; price_note?: string;
+  permanent?: boolean; address?: string; official_url?: string;
+};
 export const EXHIBITIONS_SINCE = "2026-12-19"; // used only where no start date is known
 export const MANUAL_EXHIBITIONS: SeedExhibition[] = (exhibitionsFile as { exhibitions: SeedExhibition[] }).exhibitions; // data/exhibitions.json

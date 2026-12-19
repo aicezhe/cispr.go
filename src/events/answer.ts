@@ -1,6 +1,7 @@
+import { EVENT_COLS, EVENT_FROM, rowToDigestEvent } from "./eventRows.ts";
 // Public bot replies: "what is on today / tomorrow / at the weekend in <city>". Reads the database only, never fetches pages.
 import type { Queryable } from "./db.ts";
-import { dayBlock, deepLink, esc, splitLines, CITY_PREPOSITIONAL, type DigestEvent } from "./format.ts";
+import { dayBlock, exhibitionUnits, deepLink, esc, splitLines, CITY_PREPOSITIONAL, type DigestEvent } from "./format.ts";
 import { type Day, type TypeChoice } from "./query.ts";
 import type { Button } from "./tg.ts";
 import { dayMonth, endOfRomeDay, parseDay as parseRomeDay, romeTime, startOfRomeDay, weekdayShort } from "./time.ts";
@@ -29,15 +30,11 @@ export async function allowQuery(db: Queryable, userId: number, now = new Date()
 export async function loadEventsBetween(q: Queryable, city: City, fromKey: string, toKey: string, categories: Category[] | null = null): Promise<DigestEvent[]> {
   if (categories && !categories.length) return [];
   const r = await q.query(
-    `SELECT e.id, e.title, e.start_at, e.end_at, e.all_day, e.place_name, e.category, e.price_type, e.price_from, e.price_to, e.price_reduced, e.url, e.description_short, (e.submitted_by_telegram_id IS NOT NULL) AS by_users
-     FROM events e JOIN event_sources s ON s.id = e.primary_source_id AND s.status = 'active'
-     WHERE e.city = $1 AND e.status = 'ok' AND e.start_at <= $3 AND COALESCE(e.end_at, e.start_at) >= $2 AND ($4::text[] IS NULL OR e.category = ANY($4::text[])) ORDER BY e.start_at`,
+    `SELECT ${EVENT_COLS} FROM ${EVENT_FROM} JOIN event_sources s ON s.id = e.primary_source_id AND s.status = 'active'
+     WHERE e.city = $1 AND e.status = 'ok' AND e.start_at <= $3 AND (e.permanent OR v.type = 'permanent_place' OR COALESCE(e.end_at, e.start_at) >= $2) AND ($4::text[] IS NULL OR e.category = ANY($4::text[])) ORDER BY e.start_at`,
     [city, startOfRomeDay(parseRomeDay(fromKey)), endOfRomeDay(parseRomeDay(toKey)), categories],
   );
-  return r.rows.map((x) => ({
-    id: x.id, title: x.title, startAt: new Date(x.start_at), endAt: x.end_at ? new Date(x.end_at) : null, allDay: x.all_day, placeName: x.place_name,
-    category: x.category, priceType: x.price_type, priceFrom: x.price_from === null ? null : Number(x.price_from), priceTo: x.price_to === null ? null : Number(x.price_to), priceReduced: x.price_reduced === null ? null : Number(x.price_reduced), url: x.url, description: x.description_short, byUsers: x.by_users,
-  }));
+  return r.rows.map(rowToDigestEvent);
 }
 
 // ---- meetups from "Готовые встречи" (the app is Parma-only). Shown for cafe / walk / board games, which have no event category.
@@ -72,11 +69,27 @@ const emptyDay = (d: Day) => (d.kind === "weekend" ? "выходные" : d.kind
 const dates = (d: Day) => (d.kind === "day" ? [d.date] : d.dates);
 const typeName = (t: TypeChoice | null | undefined) => (t && t !== "all" ? SUBMIT_TYPES.find((x) => x.id === t)!.label : null);
 
-export type Answer = { messages: string[]; buttons: Button[][]; empty: boolean };
+export type Answer = { messages: string[]; buttons: Button[][]; empty: boolean; more?: boolean };
+
+export const PAGE_BUDGET = 3900; // characters per message of exhibition cards (Telegram's limit is 4096)
+export const MORE_BUTTON = { text: "Показать ещё", callback_data: "f:p" };
+
+// Cards are never split: they fill the first message after the events, the rest goes to further pages (button «Показать ещё»).
+export function paginateCards(units: string[], firstRoom: number, budget = PAGE_BUDGET): string[][] {
+  const pages: string[][] = [[]];
+  let room = firstRoom;
+  for (const u of units) {
+    const cost = u.length + 2;
+    if (pages[pages.length - 1].length && cost > room) { pages.push([]); room = budget; }
+    pages[pages.length - 1].push(u);
+    room -= cost;
+  }
+  return pages;
+}
 
 // Under a result: go back one step (the other two choices are kept), find company in the app, suggest an event when empty.
-export function resultButtons(city: City, env: Env, topEventId: string | null, empty = false): Button[][] {
-  const rows: Button[][] = [[
+export function resultButtons(city: City, env: Env, topEventId: string | null, empty = false, more = false): Button[][] {
+  const rows: Button[][] = [...(more ? [[MORE_BUTTON]] : []), [
     { text: "Другой день", callback_data: "f:b:d" },
     { text: "Другой тип", callback_data: "f:b:t" },
     { text: "Другой город", callback_data: "f:b:c" },
@@ -87,7 +100,7 @@ export function resultButtons(city: City, env: Env, topEventId: string | null, e
   return rows;
 }
 
-export async function answerDay(db: Queryable, city: City, day: Day, env: Env, today: string, type: TypeChoice | null = null): Promise<Answer> {
+export async function answerDay(db: Queryable, city: City, day: Day, env: Env, today: string, type: TypeChoice | null = null, page = 0): Promise<Answer> {
   const ds = dates(day);
   const tn = typeName(type);
   const tail = tn ? ` · ${esc(tn)}` : "";
@@ -114,12 +127,24 @@ export async function answerDay(db: Queryable, city: City, day: Day, env: Env, t
   const lines = [head];
   for (const { k, b } of blocks) {
     if (day.kind === "week" && !b.count) continue; // a week lists only the days that have something
+    if (!b.lines.length && b.count && !multi) continue; // only exhibitions: they are the cards below
     lines.push("");
     if (multi) lines.push(`<b>${esc(weekdayShort(at(k)))}, ${esc(dayMonth(at(k)))}</b>`);
-    lines.push(...(b.lines.length ? b.lines : [b.count ? "новых событий нет (выставки — выше)" : "событий в базе нет"]));
+    lines.push(...(b.lines.length ? b.lines : [b.count ? "только выставки (ниже)" : "событий в базе нет"]));
   }
   const top = blocks.map((x) => x.b.shown[0] ?? x.b.rest[0]).find(Boolean) ?? null;
-  return { messages: splitLines(lines), buttons: resultButtons(city, env, top?.id ?? null), empty: false };
+  // exhibitions: one set of cards for the whole answer, grouped by venue, split into pages that fit a message
+  const cards = exhibitionUnits(blocks.flatMap((x) => x.b.exhibitions));
+  const eventsText = splitLines(lines);
+  const used = eventsText.length === 1 ? eventsText[0].length : PAGE_BUDGET; // events alone fill more than a message: cards start on the next page
+  const pages = paginateCards(cards, PAGE_BUDGET - used);
+  const p = Math.min(Math.max(page, 0), pages.length - 1);
+  const more = p < pages.length - 1;
+  const cardText = (u: string[]) => u.join("\n\n");
+  let messages: string[];
+  if (p === 0) messages = pages[0].length ? (eventsText.length === 1 ? [eventsText[0] + "\n\n" + cardText(pages[0])] : [...eventsText, cardText(pages[0])]) : eventsText;
+  else messages = [cardText(pages[p])];
+  return { messages, buttons: resultButtons(city, env, top?.id ?? null, false, more), empty: false, more };
 }
 
 export const HELP_TEXT =

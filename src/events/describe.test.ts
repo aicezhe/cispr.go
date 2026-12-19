@@ -498,7 +498,7 @@ test("digest: exhibitions do not count towards the minimum; with enough same-day
   assert.equal(ok.status, "preview");
   const text = ok.messages.join("\n");
   assert.match(text, /^🗓 <b>Сегодня в Парме · 19 декабря 2026<\/b>/);
-  assert.match(text, /📍 APE Parma Museo\n<b>AMOR LOCI<\/b> · до 31 января 2027 · €8, ред. €5\nВыставка в музее APE Parma\.\n🔗 <a href="https:\/\/example\.org\/amor">Подробнее<\/a>/);
+  assert.match(text, /📍 APE Parma Museo\n<b>AMOR LOCI<\/b>\nВременная выставка · до 31 января 2027\nЦена: €8, ред\. €5\nВыставка в музее APE Parma\.\n🔗 <a href="https:\/\/example\.org\/amor">Подробнее<\/a>/);
   assert.ok(ex);
   assert.ok(text.length <= 4096);
   assert.ok(tg.calls.every((c) => c.body.disable_web_page_preview !== false && (c.body.link_preview_options?.is_disabled ?? c.body.disable_web_page_preview) !== false));
