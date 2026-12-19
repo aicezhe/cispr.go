@@ -25,10 +25,7 @@ export const GROUPS: Partial<Record<ActivityId, Group[]>> = {
 /** Env flag that switches the groups of a type on. Types not listed here are always on. */
 export const GROUPS_FLAG: Partial<Record<ActivityId, string>> = { club: "GROUPS_CLUBS" };
 
-/** The venues.type a type's places are stored under (the others have no place list of their own). */
-export const VENUE_TYPE_OF: Partial<Record<ActivityId, string>> = { cafe: "cafe", club: "club" };
-
-/** Russian names of the kinds that are chosen by hand in /suggest and shown on cards. */
+/** Russian names of the café kinds (chosen by hand in /suggest, shown on cards, and the list of valid café kinds). The other types keep theirs next to their seeders. */
 export const KIND_LABELS: Record<string, string> = {
   coffee_roaster: "обжарка кофе", coffee: "кофейня", bakery: "пекарня", brunch: "бранч",
   wine_bar: "винный бар", cocktail_bar: "коктейль-бар", pub: "паб", aperitivo: "аперитив-бар",

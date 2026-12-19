@@ -4,7 +4,7 @@
 //  - all choices live in app_state under the message that carries the buttons (fl:<chat>:<message id>), so an old message
 //    or an expired state answers "Меню устарело, нажми /events"
 // Callback data (all < 64 bytes):  f:c:<city>  f:d:<today|tomorrow|weekend|week|cal|YYYY-MM-DD>  f:m:<YYYY-MM>  f:t:<all|type>
-//                                  f:b:<c|d|t>  f:g:<group|all|b>  f:p  f:sg  f:new  f:x
+//                                  f:b:<c|d|t>  f:g:<pl|b|gb|group|all>  f:p  f:sg  f:new  f:x
 import { MONTHS, WEEKDAYS, canShift, dayState, monthGrid, parseKey, shiftMonth } from "../lib/calendar.ts";
 import { getState, setState, type Db, type Queryable } from "./db.ts";
 import { HELP_TEXT, allowQuery, answerDay } from "./answer.ts";
@@ -14,7 +14,7 @@ import { handleSuggestCommand } from "./suggest.ts";
 import { answerCallback, editMessage, sendMessage, type Button } from "./tg.ts";
 import { romeDate } from "./time.ts";
 import { SUBMIT_TYPES, isActivityId } from "./typeMap.ts";
-import { MEETUPS_KEY, isGroupKey, placesView, type PlacesView } from "../places/list.ts";
+import { hasPlaces, isGroupKey, isPlaceType, isPlacesState, placesButton, placesView, stateAfter, type PlacesView } from "../places/list.ts";
 import { editPlain, sendPlain, tg } from "./tg.ts";
 import { scrub } from "./guard.ts";
 import { CITIES, type City, type Env } from "./types.ts";
@@ -100,12 +100,13 @@ export function screenFor(st: FlowState, pref: City | null, today: string): { vi
   return { view: "result", text: "", buttons: [] };
 }
 
-// Types whose answer is a list of places (venues) instead of events: cafés. A city without such places falls back to the events/meetups answer.
-const PLACE_TYPES = ["cafe"];
+// A type with places (src/places/list.ts): the usual answer stays the default and gets one extra button that opens the places.
 async function placesFor(c: Ctx, st: FlowState): Promise<PlacesView | null> {
-  if (!st.city || !st.type || !PLACE_TYPES.includes(st.type) || st.group === MEETUPS_KEY) return null; // «Готовые встречи»: the old answer
-  return placesView(c.db, st.city, st.type as "cafe", st.group ?? null, st.page ?? 0, c.env);
+  if (!st.city || !isPlaceType(st.type) || !isPlacesState(st.group)) return null;
+  return placesView(c.db, st.city, st.type, st.group, st.page ?? 0, c.env);
 }
+const withPlacesButton = async (c: Ctx, st: FlowState, buttons: Button[][]): Promise<Button[][]> =>
+  st.city && isPlaceType(st.type) && (await hasPlaces(c.db, st.city, st.type)) ? [placesButton(st.type), ...buttons] : buttons;
 
 // ---- rendering: edits the message that carries the menu; a long result goes out as several messages, the last one holds the buttons
 async function show(c: Ctx, chat: number, mid: number | null, st: FlowState, userId: number): Promise<void> {
@@ -123,7 +124,7 @@ async function show(c: Ctx, chat: number, mid: number | null, st: FlowState, use
   } else if (s.view === "result") {
     const a = await answerDay(c.db, st.city!, st.day!, c.env, today, st.type, st.page ?? 0);
     messages = a.messages;
-    buttons = st.group === MEETUPS_KEY ? [[{ text: "‹ К местам", callback_data: "f:g:b" }], ...a.buttons] : a.buttons;
+    buttons = await withPlacesButton(c, st, a.buttons);
   } else {
     messages = [s.text];
     buttons = s.buttons;
@@ -239,8 +240,8 @@ export async function handleFlowCallback(cb: Cb, c: Ctx): Promise<void> {
   } else if (kind === "t" && (val === "all" || isActivityId(val))) {
     st.type = val as TypeChoice;
     st.group = null;
-  } else if (kind === "g" && st.type && isActivityId(st.type) && isGroupKey(st.type, val ?? "", c.env)) {
-    st.group = val === "b" ? null : val; // the group step comes back with [‹ К разделам]; the page restarts (st.page = 0 above)
+  } else if (kind === "g" && st.type && isGroupKey(st.type, val ?? "", c.env)) {
+    st.group = stateAfter(val!); // the page restarts (st.page = 0 above)
   } else if (kind === "b" && (val === "c" || val === "d" || val === "t")) {
     // one step back: that choice is cleared, the other two stay
     if (val === "c") st.city = null;

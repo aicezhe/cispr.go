@@ -4,6 +4,7 @@
 //  - user words stay user words: description_by / price_by = 'user'. Nothing the author typed is fetched.
 import { inTx, type Db, type Queryable } from "./db.ts";
 import { esc } from "./format.ts";
+import { nameKey } from "./clubs.ts";
 import { COMMON_HEAD, COMMON_TAIL, SCHEMAS, isSuggestType, type SuggestType } from "../suggest/schemas.ts";
 import { fieldList, newDraft, type Draft } from "../suggest/engine.ts";
 import { isExhibitionKind, materialize } from "./placeMaterialize.ts";
@@ -58,7 +59,7 @@ export async function findExisting(q: Queryable, city: City, name: string): Prom
 // ---- submit
 export type PlaceResult =
   | { ok: true; id: string; status: "needs_review" | "ok" }
-  | { ok: false; code: "invalid" | "banned" | "limit" | "duplicate"; error: string; existingHtml?: string };
+  | { ok: false; code: "invalid" | "banned" | "limit" | "duplicate"; error: string; existingHtml?: string; field?: string };
 
 /** Every answer is checked again against the schema before anything is stored (a draft is never trusted). */
 export function validateDraft(data: Record<string, unknown>, now: Date): { ok: true; value: Record<string, unknown> } | { ok: false; error: string } {
@@ -84,6 +85,13 @@ export async function submitPlace(db: Db, userId: number, raw: Record<string, un
   const v = validateDraft(raw, now);
   if (!v.ok) return { ok: false, code: "invalid", error: v.error };
   const d = v.value;
+  if (typeof d.cinema === "string") {
+    // the named cinema must be one of the city's cinemas (venues of type cinema): it is stored under its canonical name
+    const key = nameKey(d.cinema);
+    const hit = (await db.query("SELECT name FROM venues WHERE city = $1 AND type = 'cinema'", [d.city])).rows.find((r: { name: string }) => nameKey(r.name) === key);
+    if (!hit) return { ok: false, code: "invalid", error: `Кинотеатр «${d.cinema}» не найден в списке города (/events → Кино → Кинотеатры). Проверьте название или пропустите поле.`, field: "cinema" };
+    d.cinema = hit.name;
+  }
   const type = d.type as SuggestType;
   const city = d.city as City;
   const exhibition = isExhibitionKind(d);

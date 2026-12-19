@@ -1,0 +1,17 @@
+{
+ "city": "bologna",
+ "venues": [
+  { "name": "Cinema Lumière", "address": "Via Azzo Gardino 65/b", "website": null, "kind_detail": "cineteca" },
+  { "name": "Sala Cervi", "address": "Via Riva di Reno 72", "website": null, "kind_detail": "cineteca" },
+  { "name": "Cinema Modernissimo", "address": "Piazza Maggiore", "website": null, "kind_detail": "cineteca" },
+  { "name": "Cinema Europa", "address": "Via Pietralata 55/A", "website": null, "kind_detail": "arthouse" },
+  { "name": "Nuovo Cinema Nosadella", "address": "Via Lodovico Berti 2/7", "website": null, "kind_detail": "arthouse" },
+  { "name": "Arlecchino", "address": "Via delle Lame 57", "website": null, "kind_detail": "arthouse" },
+  { "name": "Chaplin", "address": "Piazza di Porta Saragozza 5", "website": null, "kind_detail": "arthouse" },
+  { "name": "Jolly", "address": "Via Marconi 14", "website": null, "kind_detail": null },
+  { "name": "Odeon", "address": "Via Mascarella 3", "website": null, "kind_detail": "arthouse" },
+  { "name": "Rialto Studio", "address": "Via Rialto 19", "website": null, "kind_detail": "arthouse" },
+  { "name": "Roma d'Essai", "address": "Via Fondazza 4", "website": null, "kind_detail": "arthouse" },
+  { "name": "The Space Bologna", "address": "Viale Europa 5", "website": null, "kind_detail": "multiplex" }
+ ]
+}

@@ -5,8 +5,10 @@ import { getState, inTx, setState } from "./db.ts";
 import { approveSource, confirmTerms, rejectSource } from "./discovery.ts";
 import { runDigest } from "./digest.ts";
 import { clubCard, esc, splitLines } from "./format.ts";
-import { OTHER_GROUP, countGroups, groupOf } from "../places/groups.ts";
-import { loadPlaces, placeCardHtml } from "../places/list.ts";
+import { OTHER_GROUP, countGroups, groupOf, groupsFor } from "../places/groups.ts";
+import type { ActivityId } from "./typeMap.ts";
+import { PLACE_TYPES, loadPlaces, placeCardHtml } from "../places/list.ts";
+import { parseAddCinema, upsertCinema } from "./cinemas.ts";
 import { KIND_LABEL, parseAddVenue, upsertClub, type KindDetail } from "./clubs.ts";
 import { upsertBatch } from "./ingest.ts";
 import { normalizeItem } from "./normalize.ts";
@@ -51,7 +53,7 @@ export async function venuesText(db: Db, city: City): Promise<string> {
   const r = await db.query(
     `SELECT v.id, v.name, v.parent_venue_id, v.website, v.outside_city, s.status, s.enabled, s.terms_checked_at, s.last_run_at, s.last_run_status,
             (SELECT count(*)::int FROM events e WHERE e.venue_id = v.id AND e.category = 'exhibition' AND e.status = 'ok' AND COALESCE(e.end_at, e.start_at) >= now() AND e.start_at <= now()) AS active_n
-     FROM venues v LEFT JOIN event_sources s ON s.id = v.source_id WHERE v.city = $1 AND v.type NOT IN ('club', 'cafe') ORDER BY (v.parent_venue_id IS NOT NULL), v.name`,
+     FROM venues v LEFT JOIN event_sources s ON s.id = v.source_id WHERE v.city = $1 AND v.type NOT IN ('club', 'cafe', 'cinema') ORDER BY (v.parent_venue_id IS NOT NULL), v.name`,
     [city],
   );
   if (!r.rows.length) return `Площадок (${city}) нет. Запустите npm run events:seed.`;
@@ -69,18 +71,31 @@ export async function clubsText(db: Db, city: City): Promise<string[]> {
   const cards = r.rows.map((v) => clubCard({ ...v, kind_label: v.kind_detail ? KIND_LABEL[v.kind_detail as KindDetail] ?? v.kind_detail : null }));
   return splitLines([`<b>Клубы · ${esc(city)}: ${r.rows.length}</b>`, ...cards.flatMap((c) => ["", c])]);
 }
-/** /venues cafes <city>: counts per group, the places with no group, then every place under its group. */
-export async function cafesText(db: Db, city: City, env: Env = {}): Promise<string[]> {
-  const places = await loadPlaces(db, city, "cafe");
-  if (!places.length) return [`Кафе (${city}) нет. Запустите npm run events:seed.`];
-  const counts = countGroups("cafe", places.map((p) => p.kind_detail), env);
-  const head = [`<b>Кафе · ${esc(city)}: ${places.length}</b>`, ...counts.map((c) => `${c.group.emoji} ${esc(c.group.label)}: ${c.count}`)];
-  const noGroup = places.filter((p) => groupOf("cafe", p.kind_detail, env).key === OTHER_GROUP.key);
-  head.push(noGroup.length ? `Без раздела (${noGroup.length}): ${noGroup.map((p) => esc(p.name)).join(", ")}` : "Без раздела: нет");
-  const body = counts.flatMap((c) => ["", `<b>${c.group.emoji} ${esc(c.group.label)}</b>`, ...places.filter((p) => groupOf("cafe", p.kind_detail, env).key === c.group.key).map((p) => placeCardHtml(p, "cafe", env)).flatMap((x) => [x, ""]).slice(0, -1)]);
-  return splitLines([...head, ...body]);
+/** /venues cafes|cinemas <city>: the places of a type. With groups: counts per group, the places with no group, then every place under its group; without: counts per kind, then the cards. */
+export async function placesText(db: Db, city: City, type: ActivityId, env: Env = {}): Promise<string[]> {
+  const t = PLACE_TYPES[type]!;
+  const places = await loadPlaces(db, city, type);
+  if (!places.length) return [`${t.title} (${city}): нет. Запустите npm run events:seed${type === "cinema" ? " или добавьте: /addvenue Название | адрес | сайт | cinema:arthouse" : ""}.`];
+  const head = [`<b>${esc(t.title)} · ${esc(city)}: ${places.length}</b>`];
+  if (groupsFor(type, env).length) {
+    const counts = countGroups(type, places.map((p) => p.kind_detail), env);
+    head.push(...counts.map((c) => `${c.group.emoji} ${esc(c.group.label)}: ${c.count}`));
+    const noGroup = places.filter((p) => groupOf(type, p.kind_detail, env).key === OTHER_GROUP.key);
+    head.push(noGroup.length ? `Без раздела (${noGroup.length}): ${noGroup.map((p) => esc(p.name)).join(", ")}` : "Без раздела: нет");
+    const body = counts.flatMap((c) => ["", `<b>${c.group.emoji} ${esc(c.group.label)}</b>`, ...places.filter((p) => groupOf(type, p.kind_detail, env).key === c.group.key).map((p) => placeCardHtml(p, type, env, city)).flatMap((x) => [x, ""]).slice(0, -1)]);
+    return splitLines([...head, ...body]);
+  }
+  const kinds = Object.entries(places.reduce<Record<string, number>>((m, c) => ((m[c.kind_detail ?? "—"] = (m[c.kind_detail ?? "—"] ?? 0) + 1), m), {})).map(([k, n]) => `${t.kinds[k] ?? "тип не указан"}: ${n}`);
+  return splitLines([...head, esc(kinds.join(" · ")), ...places.flatMap((c) => ["", `${placeCardHtml(c, type, env, city)} <code>${c.id.slice(0, 8)}</code>`])]);
 }
 export async function addVenueReply(db: Db, text: string): Promise<string> {
+  const cin = parseAddCinema(text);
+  if (cin) {
+    if (!cin.ok) return esc(cin.error);
+    const r = await upsertCinema(db, cin.city, cin.cinema);
+    if (r.action === "skipped") return `Не добавлено: «${esc(r.matched ?? "")}» уже есть (${esc(r.reason ?? "")}).`;
+    return `${r.action === "created" ? "Добавлено" : r.action === "updated" ? "Обновлено" : "Уже есть, без изменений"}: ${esc(cin.cinema.name)} (${cin.city}, кинотеатр)`;
+  }
   const p = parseAddVenue(text);
   if (!p.ok) return esc(p.error);
   const r = await upsertClub(db, p.city, p.club);
@@ -232,8 +247,9 @@ async function dispatchUpdate(u: Update, c: Ctx): Promise<void> {
   if ((DESCRIBE_COMMANDS as readonly string[]).includes(cmd)) return void (await sendMessage(chat, await describeAdminReply(cmd, text, { db: c.db, env: c.env, now: c.now, f: c.f }), undefined, c.env, c.f));
   if (cmd === "/sources") return void (await sendMessage(chat, await sourcesText(c.db), undefined, c.env, c.f));
   if (cmd === "/addvenue") return void (await sendMessage(chat, await addVenueReply(c.db, text), undefined, c.env, c.f));
+  if (cmd === "/venues" && /\bcinemas?\b|кинотеатр/i.test(text)) { for (const part of await placesText(c.db, parseCity(text) ?? "parma", "cinema", c.env)) await sendMessage(chat, part, undefined, c.env, c.f); return; }
   if (cmd === "/venues" && /\bclubs?\b|клуб/i.test(text)) { for (const part of await clubsText(c.db, parseCity(text) ?? "parma")) await sendMessage(chat, part, undefined, c.env, c.f); return; }
-  if (cmd === "/venues" && /\b(cafes?|cafe|кафе|бары?)\b/i.test(text)) { for (const part of await cafesText(c.db, parseCity(text) ?? "parma", c.env)) await sendMessage(chat, part, undefined, c.env, c.f); return; }
+  if (cmd === "/venues" && /\b(cafes?|cafe|кафе|бары?)\b/i.test(text)) { for (const part of await placesText(c.db, parseCity(text) ?? "parma", "cafe", c.env)) await sendMessage(chat, part, undefined, c.env, c.f); return; }
   if (cmd === "/venues") return void (await sendMessage(chat, await venuesText(c.db, parseCity(text) ?? "parma"), undefined, c.env, c.f));
   if (cmd === "/venue") return void (await sendMessage(chat, await venueText(c.db, text.replace(/^\/venue(@\w+)?\s*/i, "")), undefined, c.env, c.f));
   if (cmd === "/preview") {

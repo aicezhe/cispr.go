@@ -52,7 +52,9 @@ function bot(userId = 1) {
     press: (d: string) => handleUpdate({ callback_query: { id: "cb", from: { id: userId }, data: d, message: { chat: { id: userId }, message_id: carrier() } } } as any, ctx(clock())),
   };
 }
+// «Кафе» lands on the usual answer; the places are one extra button
 const toCafes = async (b: ReturnType<typeof bot>) => { await b.say("/events"); await b.press("f:c:parma"); await b.press("f:d:today"); await b.press("f:t:cafe"); };
+const toPlaces = async (b: ReturnType<typeof bot>) => { await toCafes(b); await b.press("f:g:pl"); };
 
 // ---------------------------------------------------------------- the data file and groups (offline)
 test("data/cafes_parma.json is valid: 30 venues, kinds and formats known, nothing invented", () => {
@@ -125,20 +127,20 @@ test("bot: more than 8 places -> group screen with counts and [Все]; a group 
   await reset();
   await seedCafes(h.db, FILE);
   const b = bot();
-  await toCafes(b);
+  await toPlaces(b);
   const t = b.text();
   console.log("--- group screen ---\n" + t + "\n" + b.labels().join(" | ") + "\n");
-  assert.match(t, /Кафе в Парме/);
+  assert.match(t, /Кафе и бары · Парма/);
   assert.match(t, /Мест: 30/);
-  assert.deepEqual(b.labels().slice(0, 5), ["☕ Кофе и завтраки · 13", "🍷 Аперитив и бары · 7", "🍝 Рестораны и траттории · 10", "Все · 30", "🤝 Готовые встречи"]);
-  assert.deepEqual(b.data().slice(0, 5), ["f:g:coffee", "f:g:bars", "f:g:food", "f:g:all", "f:g:meet"]);
+  assert.deepEqual(b.labels().slice(0, 5), ["☕ Кофе и завтраки · 13", "🍷 Аперитив и бары · 7", "🍝 Рестораны и траттории · 10", "Все · 30", "‹ К встречам"]);
+  assert.deepEqual(b.data().slice(0, 5), ["f:g:coffee", "f:g:bars", "f:g:food", "f:g:all", "f:g:b"]);
   for (const d of b.data()) assert.ok(Buffer.byteLength(d) < 64, d);
   const edits = b.calls.filter((c) => c.method === "editMessageText").length;
   await b.press("f:g:coffee");
   assert.equal(b.calls.filter((c) => c.method === "editMessageText").length, edits + 1, "one edited message");
   assert.match(b.text(), /Кофе и завтраки \(1\/3\)/);
   assert.equal((b.text().match(/<b>/g) ?? []).length, 1 + PAGE_SIZE); // title + 5 cards
-  assert.ok(b.data().includes("f:p") && b.data().includes("f:g:b"));
+  assert.ok(b.data().includes("f:p") && b.data().includes("f:g:gb") && b.data().includes("f:g:b"));
   assert.match(b.text(), /Anceschi|Bombé|Brunch|Busky|Cocconi/);
   await b.press("f:p"); // page 2 comes as a new message, 5 more
   assert.match(b.text(), /\(2\/3\)/);
@@ -146,7 +148,7 @@ test("bot: more than 8 places -> group screen with counts and [Все]; a group 
   assert.match(b.text(), /\(3\/3\)/);
   assert.equal((b.text().match(/<b>/g) ?? []).length, 1 + 3, "last page: 13 = 5 + 5 + 3 cards");
   assert.ok(!b.data().includes("f:p"), "no «Показать ещё» on the last page");
-  await b.press("f:g:b"); // back to the groups
+  await b.press("f:g:gb"); // back to the groups
   assert.match(b.text(), /Мест: 30/);
   await b.press("f:g:all");
   assert.match(b.text(), /\(1\/6\)/);
@@ -162,16 +164,16 @@ test("bot: 8 places or fewer skip the group step; no places at all falls back to
   await reset();
   await seedCafes(h.db, { city: "parma", venues: FILE.venues.slice(0, GROUP_THRESHOLD) });
   const b = bot();
-  await toCafes(b);
+  await toPlaces(b);
   assert.doesNotMatch(b.text(), /Что ищем\?/);
   assert.equal((b.text().match(/<b>/g) ?? []).length, 1 + PAGE_SIZE);
   assert.ok(b.data().includes("f:p"));
-  assert.deepEqual(b.data().filter((d) => d.startsWith("f:g:")), ["f:g:meet"], "no group buttons, only the meetups one");
+  assert.deepEqual(b.data().filter((d) => d.startsWith("f:g:")), ["f:g:b"], "no group buttons, only the way back to the meetups");
   await seedCafes(h.db, { city: "parma", venues: FILE.venues.slice(0, GROUP_THRESHOLD + 1) });
-  const v = await placesView(h.db, "parma", "cafe", null, 0);
+  const v = await placesView(h.db, "parma", "cafe", "pl", 0);
   assert.equal(v!.step, "groups", "9 places: groups");
   await h.db.query("DELETE FROM venues WHERE type = 'cafe'");
-  assert.equal(await placesView(h.db, "parma", "cafe", null, 0), null);
+  assert.equal(await placesView(h.db, "parma", "cafe", "pl", 0), null);
   const b2 = bot(2);
   await toCafes(b2);
   assert.match(b2.text(), /событий в базе нет/);
@@ -182,7 +184,7 @@ test("bot: a place with an unknown kind_detail is listed under «Другое»;
   await seedCafes(h.db, FILE);
   await h.db.query("UPDATE venues SET kind_detail = NULL WHERE name IN ('Cortex Bistrot', 'Busky')");
   const b = bot();
-  await toCafes(b);
+  await toPlaces(b);
   assert.ok(b.labels().includes("📍 Другое · 2"));
   await b.press("f:g:other");
   assert.match(b.text(), /Busky/);
@@ -190,6 +192,9 @@ test("bot: a place with an unknown kind_detail is listed under «Другое»;
   assert.doesNotMatch(b.text(), /Anceschi/);
   await b.press("f:b:t");
   await b.press("f:t:cafe");
+  assert.doesNotMatch(b.text(), /Мест: 30/, "back on the usual answer");
+  assert.equal(b.data()[0], "f:g:pl");
+  await b.press("f:g:pl");
   assert.match(b.text(), /Мест: 30/, "the group screen again");
 });
 
@@ -232,7 +237,7 @@ test("/suggest Кафе: group, then the kind among the group's options, then fo
   assert.deepEqual(v.format, ["aperitivo"]);
   assert.ok(v.suggested_by);
   assert.equal(groupOf("cafe", v.kind_detail).key, "coffee");
-  const view = await placesView(h.db, "parma", "cafe", null, 0);
+  const view = await placesView(h.db, "parma", "cafe", "g:all", 0);
   assert.match(view!.messages[0], /Bar Nuovo/);
   assert.match(view!.messages[0], /👥 от участников/);
 });
@@ -244,7 +249,7 @@ test("admin /venues cafes parma: counts per group and the places with no group",
   const b = bot(777);
   await b.say("/venues cafes parma");
   const t = b.calls.filter((c) => c.method === "sendMessage").map((c) => c.body.text).join("\n");
-  assert.match(t, /Кафе · parma: 30/);
+  assert.match(t, /Кафе и бары · parma: 30/);
   assert.match(t, /☕ Кофе и завтраки: 13/);
   assert.match(t, /🍷 Аперитив и бары: 7/);
   assert.match(t, /🍝 Рестораны и траттории: 9/);
@@ -253,7 +258,7 @@ test("admin /venues cafes parma: counts per group and the places with no group",
   assert.match(t, /Без раздела \(1\): Cortex Bistrot/);
   const stranger = bot(5);
   await stranger.say("/venues cafes parma");
-  assert.equal(stranger.calls.filter((c) => /Кафе · parma/.test(c.body?.text ?? "")).length, 0);
+  assert.equal(stranger.calls.filter((c) => /Кафе и бары · parma/.test(c.body?.text ?? "")).length, 0);
 });
 
 // ---------------------------------------------------------------- «Готовые встречи»
@@ -264,53 +269,54 @@ async function meetup() {
 }
 const MEET = /Событий в афише нет, но есть встречи от участников[\s\S]*18:30 · <a href="https:\/\/t\.me\/cisprgobot\/go\?startapp=meetup_[\s\S]*Место встречи: кафе Pascucci · 1 из 4/;
 
-test("«Готовые встречи»: a button on the group screen AND on the short list shows the old meetups cards; back returns to the places", { skip }, async () => {
+test("«Готовые встречи» stay the default answer; the places are one extra button, and back returns to the meetups", { skip }, async () => {
   await reset();
   await meetup();
   await seedCafes(h.db, FILE);
   const b = bot();
   await toCafes(b);
-  assert.ok(b.data().includes("f:g:meet"), "on the group screen");
-  await b.press("f:g:meet");
-  assert.match(b.text(), /Сегодня в Парме · Кафе/);
-  assert.match(b.text(), MEET);
-  assert.ok(b.data().includes("f:g:b"), "a way back to the places");
+  assert.match(b.text(), MEET, "the default answer is the meetups");
+  assert.equal(b.labels()[0], "☕ Кафе и бары");
+  assert.equal(b.data()[0], "f:g:pl");
+  await b.press("f:g:pl");
+  assert.match(b.text(), /Мест: 30/, "the group screen");
+  assert.ok(b.data().includes("f:g:b"), "a way back to the meetups");
   await b.press("f:g:b");
-  assert.match(b.text(), /Мест: 30/);
-  // 8 places or fewer: the direct list has the button too
+  assert.match(b.text(), MEET);
+  assert.equal(b.data()[0], "f:g:pl");
+  // 8 places or fewer: the direct list, same way back
   await h.db.query("DELETE FROM venues WHERE type = 'cafe'");
   await seedCafes(h.db, { city: "parma", venues: FILE.venues.slice(0, 6) });
   const c = bot(2);
-  await toCafes(c);
+  await toPlaces(c);
   assert.doesNotMatch(c.text(), /Что ищем\?/);
-  assert.ok(c.data().includes("f:g:meet"), "on the direct list");
-  await c.press("f:g:meet");
-  assert.match(c.text(), MEET);
   for (const d of c.data()) assert.ok(Buffer.byteLength(d) < 64, d);
   await c.press("f:g:b");
-  assert.match(c.text(), /Кафе в Парме/);
+  assert.match(c.text(), MEET);
   // no places at all: exactly the old behavior, no places button
   await h.db.query("DELETE FROM venues WHERE type = 'cafe'");
   const d = bot(3);
   await toCafes(d);
   assert.match(d.text(), MEET);
-  assert.ok(!d.data().includes("f:g:b"));
+  assert.ok(!d.data().includes("f:g:pl"));
 });
 
-test("«Готовые встречи» are Parma's: no button in other cities", { skip }, async () => {
+test("the places button is in every city that has places, not only Parma", { skip }, async () => {
   await reset();
   await seedCafes(h.db, { city: "parma", venues: FILE.venues });
   await h.db.query("INSERT INTO venues (city, name, type, kind_detail) VALUES ('milano', 'Caffè A', 'cafe', 'coffee')");
   const b = bot();
   await b.say("/events"); await b.press("f:c:milano"); await b.press("f:d:today"); await b.press("f:t:cafe");
+  assert.doesNotMatch(b.text(), /Caffè A/, "the usual answer first");
+  assert.equal(b.data()[0], "f:g:pl");
+  await b.press("f:g:pl");
   assert.match(b.text(), /Caffè A/);
-  assert.ok(!b.data().includes("f:g:meet"));
 });
 
 // ---------------------------------------------------------------- Milan
 const DATA = new URL("../../data/", import.meta.url).pathname;
 const MILANO: CafeFile = JSON.parse(readFileSync(new URL("../../data/cafes_milano.json", import.meta.url), "utf8"));
-const toMilan = async (b: ReturnType<typeof bot>) => { await b.say("/events"); await b.press("f:c:milano"); await b.press("f:d:today"); await b.press("f:t:cafe"); };
+const toMilan = async (b: ReturnType<typeof bot>) => { await b.say("/events"); await b.press("f:c:milano"); await b.press("f:d:today"); await b.press("f:t:cafe"); await b.press("f:g:pl"); };
 
 test("data/cafes_milano.json: 43 valid venues, nothing invented, one row per branch with its own address", () => {
   assert.deepEqual(validateCafeFile(MILANO), []);
@@ -365,10 +371,10 @@ test("Milan in the bot: the same group screen as Parma (counts, pizzeria in food
   const b = bot();
   await toMilan(b);
   console.log("--- milan group screen ---\n" + b.text() + "\n" + b.labels().join(" | ") + "\n");
-  assert.match(b.text(), /Кафе в Милане/);
+  assert.match(b.text(), /Кафе и бары · Милан/);
   assert.match(b.text(), /Мест: 43/);
   assert.deepEqual(b.labels().slice(0, 4), ["☕ Кофе и завтраки · 17", "🍷 Аперитив и бары · 11", "🍝 Рестораны и траттории · 15", "Все · 43"]);
-  assert.ok(!b.data().includes("f:g:meet"), "meetups are Parma's");
+  assert.ok(b.data().includes("f:g:b"), "the way back to the usual answer");
   for (const d of b.data()) assert.ok(Buffer.byteLength(d) < 64, d);
   await b.press("f:g:food");
   assert.match(b.text(), /\(1\/3\)/);
@@ -377,13 +383,13 @@ test("Milan in the bot: the same group screen as Parma (counts, pizzeria in food
   assert.equal((b.text().match(/<b>/g) ?? []).length, 1 + 5, "15 = 5 + 5 + 5");
   const dry = placeCardHtml({ id: "1", name: "Dry Milano", address: null, website: null, kind_detail: "pizzeria", format: ["lunch", "dinner"], suggested_by: null }, "cafe");
   assert.equal(dry, "🍝 <b>Dry Milano</b>\nпиццерия · обед, ужин");
-  await b.press("f:g:b");
+  await b.press("f:g:gb");
   await b.press("f:g:coffee");
   assert.match(b.text(), /Bar Affori|Bugan Coffee|Caffè Pascucci|Cafezal/);
   assert.doesNotMatch(b.text(), /null|None|undefined/);
   // Parma stays as it was
   const p = bot(2);
-  await toCafes(p);
+  await toPlaces(p);
   assert.match(p.text(), /Мест: 30/);
 });
 
@@ -394,7 +400,7 @@ test("admin /venues cafes milano: counts per group and the places with no group"
   const b = bot(777);
   await b.say("/venues cafes milano");
   const t = b.calls.filter((c) => c.method === "sendMessage").map((c) => c.body.text).join("\n");
-  assert.match(t, /Кафе · milano: 43/);
+  assert.match(t, /Кафе и бары · milano: 43/);
   assert.match(t, /☕ Кофе и завтраки: 17/);
   assert.match(t, /🍷 Аперитив и бары: 10/);
   assert.match(t, /🍝 Рестораны и траттории: 15/);
