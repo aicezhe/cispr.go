@@ -43,8 +43,9 @@ test("empty day: exact sentence, buttons, nothing invented", { skip }, async () 
   const a = await answerDay(h.db, "parma", D, ENV, TODAY);
   assert.deepEqual(a.messages, ["На сегодня в Парме событий в базе нет."]);
   assert.ok(a.empty);
-  assert.deepEqual(a.buttons[0].map((b) => b.text), ["Сегодня", "Завтра", "Выходные"]);
-  assert.equal(a.buttons[1][0].text, "Найти компанию");
+  assert.deepEqual(a.buttons[0].map((b) => b.text), ["Другой день", "Другой тип", "Другой город"]);
+  assert.equal(a.buttons[1][0].text, "Предложить событие"); // an empty result offers /suggest
+  assert.equal(a.buttons[2][0].text, "Найти компанию");
   assert.equal((await answerDay(h.db, "milano", { kind: "day", date: "2026-12-20", label: "tomorrow" }, ENV, TODAY)).messages[0], "На завтра в Милане событий в базе нет.");
   assert.equal((await answerDay(h.db, "bologna", { kind: "weekend", dates: [TODAY, "2026-12-20"] }, ENV, TODAY)).messages[0], "На выходные в Болонье событий в базе нет.");
   assert.equal((await answerDay(h.db, "parma", { kind: "day", date: "2026-12-25", label: "date" }, ENV, TODAY)).messages[0], "На 25 декабря в Парме событий в базе нет.");
@@ -118,26 +119,24 @@ test("bot: /events answers anyone; the 11th message in a minute gets no reply", 
   assert.equal(tg.calls.length, 1);
   assert.equal(tg.calls[0].body.chat_id, 1);
   assert.equal(tg.calls[0].body.parse_mode, "HTML");
-  assert.match(tg.calls[0].body.text, /Good/);
+  assert.match(tg.calls[0].body.text, /В каком городе/); // the city is always asked first
   for (let i = 0; i < 12; i++) await handleUpdate(priv("/events"), ctx);
   assert.equal(tg.calls.length, RATE_LIMIT_PER_MINUTE); // silently dropped above 10
 });
-test("bot: buttons edit the same message; help has the three buttons", { skip }, async () => {
+test("bot: help has a «Найти события» button; old q: buttons answer that the menu is stale", { skip }, async () => {
   await reset();
-  await ev({ title: "Dom", day: 20, hh: 11 });
   const tg = fakeTg();
   const ctx = { db: h.db, env: ENV, f: tg.f, now: NOW };
   await handleUpdate({ callback_query: { id: "c", from: { id: 3 }, data: "q:parma:tomorrow", message: { chat: { id: 3 }, message_id: 55 } } }, ctx);
-  const edit = tg.calls.find((c) => c.method === "editMessageText")!;
-  assert.equal(edit.body.message_id, 55);
-  assert.match(edit.body.text, /Завтра в Парме/);
-  assert.match(edit.body.text, /Dom/);
-  assert.equal(edit.body.reply_markup.inline_keyboard[0].length, 3);
+  assert.equal(tg.calls.length, 1);
+  assert.equal(tg.calls[0].method, "answerCallbackQuery");
+  assert.match(tg.calls[0].body.text, /Меню устарело/);
   tg.calls.length = 0;
   await handleUpdate(priv("привет"), ctx);
   assert.equal(tg.calls[0].method, "sendMessage");
-  assert.deepEqual(tg.calls[0].body.reply_markup.inline_keyboard[0].map((b: any) => b.text), ["Сегодня", "Завтра", "Выходные"]);
+  assert.deepEqual(tg.calls[0].body.reply_markup.inline_keyboard[0].map((b: any) => b.text), ["Найти события"]);
 });
+
 test("bot: groups only react to commands and mentions; bots and channels are ignored", { skip }, async () => {
   await reset();
   const tg = fakeTg();

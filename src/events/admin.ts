@@ -8,7 +8,7 @@ import { esc } from "./format.ts";
 import { upsertBatch } from "./ingest.ts";
 import { normalizeItem } from "./normalize.ts";
 import { MANUAL_SOURCE_NAME } from "./sources.ts";
-import { handlePublic } from "./answer.ts";
+import { handlePublic } from "./flow.ts";
 import { handleAdminText, handleModerationCallback, handleSuggestCallback, handleSuggestCommand, handleSuggestText, handleUserAdminCommand, USER_ADMIN_COMMANDS } from "./suggest.ts";
 import type { ChatType } from "./query.ts";
 import { parseCity } from "./query.ts";
@@ -133,7 +133,7 @@ export const ADMIN_COMMANDS_HANDLED = ["/sources", "/venues", "/venue", "/previe
 export async function handleUpdate(u: Update, c: Ctx): Promise<void> {
   const cb = u.callback_query;
   if (cb) {
-    if (cb.data?.startsWith("q:")) return handlePublic(u as Parameters<typeof handlePublic>[0], c); // public day buttons
+    if (cb.data?.startsWith("f:") || cb.data?.startsWith("q:")) return handlePublic(u as Parameters<typeof handlePublic>[0], c); // /events flow buttons (q: = old buttons: "menu is stale")
     if (cb.data?.startsWith("sg:") || cb.data?.startsWith("my:")) return handleSuggestCallback(cb, c); // /suggest form and /myevents (any user)
     if (cb.data?.startsWith("um:")) return handleModerationCallback(cb, c); // moderation of user events (checks the admin itself)
     if (!isAdmin(c.env, cb.from.id)) return void (await answerCallback(cb.id, "Нет доступа", c.env, c.f));

@@ -18,7 +18,7 @@ test("every registered command has a handler in the webhook code", () => {
 test("the handler lists match the real parsers (no stale entries, no missing ones)", () => {
   for (const name of PUBLIC_COMMANDS_HANDLED) {
     const p = parseMessage(`/${name}`, ctx);
-    assert.ok(p.action === "answer" || p.action === "flow" || (p.action === "help" && !p.unknown), `/${name} must be a known command`);
+    assert.ok(p.action === "answer" || p.action === "flow" || p.action === "forget" || (p.action === "help" && !p.unknown), `/${name} must be a known command`);
   }
   const p = parseMessage("/definitely_not_a_command", ctx);
   assert.deepEqual(p, { action: "help", unknown: true });
@@ -33,13 +33,13 @@ test("scope separation: default scope has public commands only, the admin chat h
   const def = calls.find((c) => c.label === "commands (everybody)")!;
   const adm = calls.find((c) => c.label === "commands (admin chat)")!;
   const names = (c: typeof def) => (c.body.commands as { command: string }[]).map((x) => x.command);
-  assert.deepEqual(names(def), ["events", "tomorrow", "weekend", "suggest", "myevents"]);
+  assert.deepEqual(names(def), ["events", "suggest", "myevents", "help"]);
   assert.deepEqual(def.body.scope, { type: "default" });
   assert.deepEqual(adm.body.scope, { type: "chat", chat_id: 42 });
-  assert.deepEqual(names(adm), ["events", "tomorrow", "weekend", "suggest", "myevents", "sources", "venues", "venue", "pending", "trust", "untrust", "ban", "unban", "preview", "addevent", "cancel"]);
+  assert.deepEqual(names(adm), ["events", "suggest", "myevents", "help", "sources", "venues", "venue", "pending", "trust", "untrust", "ban", "unban", "preview", "addevent", "cancel"]);
   assert.ok((adm.body.commands as unknown[]).length <= 100);
   for (const a of ["sources", "venues", "venue", "pending", "trust", "untrust", "ban", "unban", "preview", "addevent", "cancel"]) assert.ok(!names(def).includes(a));
-  assert.ok(!names(def).includes("start") && !names(adm).includes("start")); // hidden stays hidden
+  for (const hidden of ["start", "today", "tomorrow", "weekend", "forget"]) assert.ok(!names(def).includes(hidden) && !names(adm).includes(hidden), hidden); // hidden stays hidden
 });
 
 test("without ADMIN_TELEGRAM_ID the admin menu is skipped with a warning", () => {

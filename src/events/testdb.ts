@@ -12,6 +12,7 @@ export async function makeDb(): Promise<{ db: Db & { end(): Promise<void>; begin
   const pool = new pg.Pool({ connectionString: TEST_URL, options: `-c search_path=${schema}`, max: 3 });
   await pool.query(readFileSync(new URL("../../db/migrations/0004_events.up.sql", import.meta.url), "utf8"));
   await pool.query(readFileSync(new URL("../../db/migrations/0005_venues.up.sql", import.meta.url), "utf8"));
+  await pool.query(readFileSync(new URL("../../db/migrations/0006_bot_user_prefs.up.sql", import.meta.url), "utf8"));
   await pool.query(readFileSync(new URL("../../db/migrations/0007_user_events.up.sql", import.meta.url), "utf8"));
   const db = {
     begins: 0,
