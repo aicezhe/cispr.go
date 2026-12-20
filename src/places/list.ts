@@ -7,11 +7,12 @@
 // Flow state (st.group): null = the usual answer, "pl" = places opened, "g:<key>" = a group chosen.
 // Adding a type = one entry in PLACE_TYPES (+ its groups in groups.ts); no grouping or paging code per type.
 import type { Queryable } from "../events/db.ts";
+import { KIND_LABEL as CLUB_KIND_LABEL } from "../events/clubs.ts";
 import { CINEMA_KIND_LABEL } from "../events/cinemas.ts";
 import { BG_KIND_LABEL, BG_NOT_PLAY } from "../events/boardgames.ts";
 import { SPORT_KIND_LABEL } from "../events/sports.ts";
 import { WALK_KIND_LABEL } from "../events/walks.ts";
-import { CITY_NOMINATIVE, esc } from "../events/format.ts";
+import { CITY_NOMINATIVE, clubCard, esc } from "../events/format.ts";
 import type { Button } from "../events/tg.ts";
 import type { ActivityId } from "../events/typeMap.ts";
 import type { City, Env } from "../events/types.ts";
@@ -71,6 +72,11 @@ export const PLACE_TYPES: Partial<Record<ActivityId, PlaceType>> = {
   },
 };
 
+PLACE_TYPES.club = {
+  venueType: "club", emoji: "🪩", kinds: CLUB_KIND_LABEL, button: "🪩 Клубы", title: "Клубы", adminTitle: "Клубы", back: "‹ К афише", extra: ["outside_city", "members_only"],
+  card: (p, city) => lines(clubCard({ ...p, kind_label: p.kind_detail ? CLUB_KIND_LABEL[p.kind_detail as keyof typeof CLUB_KIND_LABEL] ?? null : null }), mapLine(p, city), p.suggested_by && "👥 от участников"),
+};
+
 PLACE_TYPES.walk = {
   venueType: "walk", emoji: "🌳", adminTitle: "Прогулки", kinds: WALK_KIND_LABEL, button: "🌳 Места для прогулок", title: "Места для прогулок", back: "‹ К афише", extra: ["start_point", "free"],
   headNote: (ps) => [`Без стартовой точки: ${ps.filter((p) => !p.start_point).length}`],
@@ -117,6 +123,16 @@ export async function loadPlaces(q: Queryable, city: City, type: ActivityId): Pr
 export async function hasPlaces(q: Queryable, city: City, type: string | null | undefined): Promise<boolean> {
   const t = placeTypeOf(type);
   return !!t && (await q.query("SELECT 1 FROM venues WHERE city = $1 AND type = $2 LIMIT 1", [city, t.venueType])).rows.length > 0;
+}
+/** The rows under the usual answer: the groups of the type's places right there (no extra step to «open the places»), or one button when the list is short. */
+export async function inlinePlaceRows(q: Queryable, city: City, type: string | null | undefined, env: Env = {}): Promise<Button[][]> {
+  const t = placeTypeOf(type);
+  if (!t) return [];
+  const places = await loadPlaces(q, city, type as ActivityId);
+  if (!places.length) return [];
+  const kinds = places.map((p) => p.kind_detail);
+  if (!needsGroups(type as ActivityId, kinds, env)) return [[{ text: `${t.button} · ${places.length}`, callback_data: "f:g:pl" }]];
+  return [...countGroups(type as ActivityId, kinds, env).map(({ group: g, count }) => [{ text: `${g.emoji} ${g.label} · ${count}`, callback_data: `f:g:${g.key}` }]), [{ text: `Все · ${places.length}`, callback_data: "f:g:all" }]];
 }
 /** The extra button of the usual answer: opens the places of the type. */
 export const placesButton = (type: ActivityId): Button[] => [{ text: placeTypeOf(type)!.button, callback_data: "f:g:pl" }];

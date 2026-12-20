@@ -81,11 +81,9 @@ test("groups: derived from kind_detail; unknown or null goes to «Другое»
   for (const k of all) assert.notEqual(groupOf("cafe", k).key, "other", k);
   const counts = Object.fromEntries(countGroups("cafe", FILE.venues.map((v) => v.kind_detail)).map((c) => [c.group.key, c.count]));
   assert.deepEqual(counts, { coffee: 13, bars: 7, food: 10 });
-  // clubs: configured but OFF
+  // clubs: groups are always on now (the club list is a places list like the others)
   assert.ok(GROUPS.club!.map((g) => g.key).join() === "disco,live,arci,techno");
-  assert.deepEqual(groupsFor("club", {}), []);
-  assert.deepEqual(groupsFor("club", { GROUPS_CLUBS: "false" }), []);
-  assert.equal(groupsFor("club", { GROUPS_CLUBS: "true" }).length, 4);
+  assert.equal(groupsFor("club", {}).length, 4);
   assert.equal(groupsFor("cafe", {}).length, 3);
 });
 
@@ -193,7 +191,7 @@ test("bot: a place with an unknown kind_detail is listed under «Другое»;
   await b.press("f:b:t");
   await b.press("f:t:cafe");
   assert.doesNotMatch(b.text(), /Мест: 30/, "back on the usual answer");
-  assert.equal(b.data()[0], "f:g:pl");
+  assert.equal(b.data()[0], "f:g:coffee");
   await b.press("f:g:pl");
   assert.match(b.text(), /Мест: 30/, "the group screen again");
 });
@@ -276,14 +274,14 @@ test("«Готовые встречи» stay the default answer; the places are 
   const b = bot();
   await toCafes(b);
   assert.match(b.text(), MEET, "the default answer is the meetups");
-  assert.equal(b.labels()[0], "☕ Кафе и бары");
-  assert.equal(b.data()[0], "f:g:pl");
+  assert.equal(b.labels()[0], "☕ Кофе и завтраки · 13", "the groups are right under the answer, no extra step");
+  assert.equal(b.data()[0], "f:g:coffee");
   await b.press("f:g:pl");
   assert.match(b.text(), /Мест: 30/, "the group screen");
   assert.ok(b.data().includes("f:g:b"), "a way back to the meetups");
   await b.press("f:g:b");
   assert.match(b.text(), MEET);
-  assert.equal(b.data()[0], "f:g:pl");
+  assert.equal(b.data()[0], "f:g:coffee");
   // 8 places or fewer: the direct list, same way back
   await h.db.query("DELETE FROM venues WHERE type = 'cafe'");
   await seedCafes(h.db, { city: "parma", venues: FILE.venues.slice(0, 6) });

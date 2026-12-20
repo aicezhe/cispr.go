@@ -149,8 +149,8 @@ test("«Спорт»: meetups stay the default; [🏅 Секции и клубы
   const b = bot();
   await toSport(b, "milano");
   assert.doesNotMatch(b.text(), /Milanosport/, "the default answer is not the places list");
-  assert.equal(b.labels()[0], "🏅 Секции и клубы");
-  assert.equal(b.data()[0], "f:g:pl");
+  assert.equal(b.labels()[0], "🎓 Университетский спорт (CUS) · 2", "the groups are right under the answer, no extra step");
+  assert.equal(b.data()[0], "f:g:cus");
   await b.press("f:g:pl");
   console.log("--- sport group screen (Milan) ---\n" + b.text() + "\n" + b.labels().join(" | ") + "\n");
   assert.match(b.text(), /Секции и клубы · Милан/);
@@ -176,7 +176,7 @@ test("«Спорт»: meetups stay the default; [🏅 Секции и клубы
   assert.ok(longest < 2500, `a page is ${longest} chars, far below Telegram's 4096`);
   await b.press("f:g:b");
   assert.doesNotMatch(b.text(), /Milanosport/);
-  assert.equal(b.labels()[0], "🏅 Секции и клубы");
+  assert.equal(b.labels()[0], "🎓 Университетский спорт (CUS) · 2");
 });
 
 test("Parma and Bologna: groups, «Другое» only where it has places, null-address cards, no button in a city without sport places, other types untouched", { skip }, async () => {

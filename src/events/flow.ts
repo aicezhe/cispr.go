@@ -14,7 +14,7 @@ import { handleSuggestCommand } from "./suggest.ts";
 import { answerCallback, editMessage, sendMessage, type Button } from "./tg.ts";
 import { romeDate } from "./time.ts";
 import { SUBMIT_TYPES, isActivityId } from "./typeMap.ts";
-import { hasPlaces, isGroupKey, isPlaceType, isPlacesState, placesButton, placesView, stateAfter, type PlacesView } from "../places/list.ts";
+import { inlinePlaceRows, isGroupKey, isPlaceType, isPlacesState, placesView, stateAfter, type PlacesView } from "../places/list.ts";
 import { editPlain, sendPlain, tg } from "./tg.ts";
 import { scrub } from "./guard.ts";
 import { CITIES, type City, type Env } from "./types.ts";
@@ -105,7 +105,7 @@ async function placesFor(c: Ctx, st: FlowState): Promise<PlacesView | null> {
   return placesView(c.db, st.city, st.type, st.group, st.page ?? 0, c.env);
 }
 const withPlacesButton = async (c: Ctx, st: FlowState, buttons: Button[][]): Promise<Button[][]> =>
-  st.city && isPlaceType(st.type) && (await hasPlaces(c.db, st.city, st.type)) ? [placesButton(st.type), ...buttons] : buttons;
+  st.city && isPlaceType(st.type) ? [...(await inlinePlaceRows(c.db, st.city, st.type, c.env)), ...buttons] : buttons;
 
 // ---- rendering: edits the message that carries the menu; a long result goes out as several messages, the last one holds the buttons
 async function show(c: Ctx, chat: number, mid: number | null, st: FlowState, userId: number): Promise<void> {

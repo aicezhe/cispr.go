@@ -123,7 +123,7 @@ test("«Настолки»: meetups stay the default; [🎲 Где играть]
   await toBg(b, "parma");
   assert.match(b.text(), /Событий в афише нет, но есть встречи от участников/);
   assert.match(b.text(), /21:00 · <a href="https:\/\/t\.me\/cisprgobot\/go\?startapp=meetup_/);
-  assert.equal(b.labels()[0], "🎲 Где играть");
+  assert.equal(b.labels()[0], "🎲 Где играть · 5");
   assert.equal(b.data()[0], "f:g:pl");
   await b.press("f:g:pl");
   console.log("--- boardgames screen (Parma) ---\n" + b.text() + "\n" + b.labels().join(" | ") + "\n");

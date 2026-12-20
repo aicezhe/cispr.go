@@ -119,7 +119,7 @@ test("«Кино»: the usual answer stays the default and gets a [🎬 Кино
   await toType(b, "milano", "cinema");
   assert.match(b.text(), /События|событий|Кино/);
   assert.doesNotMatch(b.text(), /Anteo/, "the default answer is not the cinema list");
-  assert.equal(b.labels()[0], "🎬 Кинотеатры");
+  assert.equal(b.labels()[0], "🎬 Кинотеатры · 14");
   assert.equal(b.data()[0], "f:g:pl");
   await b.press("f:g:pl");
   console.log("--- cinemas screen ---\n" + b.text() + "\n" + b.labels().join(" | ") + "\n");
@@ -135,7 +135,7 @@ test("«Кино»: the usual answer stays the default and gets a [🎬 Кино
   assert.ok(!b.data().includes("f:p"));
   await b.press("f:g:b");
   assert.doesNotMatch(b.text(), /Anteo/);
-  assert.equal(b.labels()[0], "🎬 Кинотеатры");
+  assert.equal(b.labels()[0], "🎬 Кинотеатры · 14");
   // a city without cinemas, and the other types: no button, nothing changes
   await h.db.query("DELETE FROM venues WHERE city = 'bologna'");
   const c = bot(2);

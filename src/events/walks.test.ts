@@ -145,8 +145,8 @@ test("«Прогулка»: meetups stay the default; [🌳 Места для п
   await toWalk(b, "parma");
   assert.match(b.text(), /Событий в афише нет, но есть встречи от участников/, "the meetups answer is still the default");
   assert.match(b.text(), /17:00 · <a href="https:\/\/t\.me\/cisprgobot\/go\?startapp=meetup_/);
-  assert.equal(b.labels()[0], "🌳 Места для прогулок");
-  assert.equal(b.data()[0], "f:g:pl");
+  assert.deepEqual(b.labels().slice(0, 4), ["🌳 Парки и сады · 2", "🚶 Маршруты · 3", "⛪ Церкви · 5", "Все · 10"], "the groups are right under the answer, no extra step");
+  assert.equal(b.data()[0], "f:g:parks");
   await b.press("f:g:pl");
   console.log("--- walks group screen (Parma) ---\n" + b.text() + "\n" + b.labels().join(" | ") + "\n");
   assert.match(b.text(), /Места для прогулок · Парма/);

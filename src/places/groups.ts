@@ -35,7 +35,6 @@ export const GROUPS: Partial<Record<ActivityId, Group[]>> = {
     { key: "bars", emoji: "🍷", label: "Аперитив и бары", kindDetails: ["wine_bar", "cocktail_bar", "pub", "aperitivo"] },
     { key: "food", emoji: "🍝", label: "Рестораны и траттории", kindDetails: ["trattoria", "restaurant", "pizzeria"] },
   ],
-  // ready, but off: the club flow does not use groups until GROUPS_CLUBS=true
   club: [
     { key: "disco", emoji: "🪩", label: "Дискотеки", kindDetails: ["disco", "restaurant_disco", "dinner_club"] },
     { key: "live", emoji: "🎸", label: "Живая музыка", kindDetails: ["live", "jazz"] },
@@ -44,7 +43,7 @@ export const GROUPS: Partial<Record<ActivityId, Group[]>> = {
   ],
 };
 /** Env flag that switches the groups of a type on. Types not listed here are always on. */
-export const GROUPS_FLAG: Partial<Record<ActivityId, string>> = { club: "GROUPS_CLUBS" };
+export const GROUPS_FLAG: Partial<Record<ActivityId, string>> = {};
 
 /** Russian names of the café kinds (chosen by hand in /suggest, shown on cards, and the list of valid café kinds). The other types keep theirs next to their seeders. */
 export const KIND_LABELS: Record<string, string> = {
