@@ -44,12 +44,19 @@ type PlaceType = {
   card: (p: Place & Record<string, unknown>, city: City, env: Env) => string;
 };
 
+// What the kind means, so every card says what sort of place it is (a definition of the kind, not a claim about the venue)
+const KIND_DESC: Record<string, string> = {
+  coffee_roaster: "обжарка кофе — обжаривают и продают кофе", coffee: "кофейня — кофе и напитки", bakery: "пекарня — выпечка и хлеб", brunch: "бранч — поздний завтрак",
+  wine_bar: "винный бар — вино и закуски", cocktail_bar: "коктейль-бар — коктейли", pub: "паб — пиво и закуски", aperitivo: "аперитив-бар — напитки и закуски перед ужином",
+  trattoria: "траттория — простая итальянская кухня", restaurant: "ресторан — полноценные обеды и ужины", pizzeria: "пиццерия — пицца",
+};
+
 export const PLACE_TYPES: Partial<Record<ActivityId, PlaceType>> = {
   cafe: {
     venueType: "cafe", emoji: "☕", kinds: KIND_LABELS, button: "☕ Кафе и бары", title: "Кафе и бары", back: "‹ К встречам", extra: ["format"],
     card: (p, _city, env) => {
       const g = groupOf("cafe", p.kind_detail, env);
-      const kind = p.kind_detail ? KIND_LABELS[p.kind_detail] ?? null : null;
+      const kind = p.kind_detail ? KIND_DESC[p.kind_detail] ?? KIND_LABELS[p.kind_detail] ?? null : null;
       const fmt = (p.format ?? []).map((f) => FORMAT_RU[f] ?? f).join(", ");
       const sub = [kind, fmt].filter(Boolean).join(" · ");
       return lines(`${g.key === OTHER_GROUP.key ? "☕" : g.emoji} <b>${esc(p.name)}</b>`, sub && esc(sub), p.address && `📍 ${esc(p.address)}`, p.website && esc(p.website), p.suggested_by && "👥 от участников");

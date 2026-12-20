@@ -116,10 +116,10 @@ test("seed: creates rows without inventing anything, merges, is idempotent, and 
 
 test("cards: a missing address or website is not printed (no «None», no empty line)", () => {
   const html = placeCardHtml({ id: "1", name: "Stralvè", address: null, website: null, kind_detail: "coffee", format: ["coffee"], suggested_by: null }, "cafe");
-  assert.equal(html, "☕ <b>Stralvè</b>\nкофейня · кофе");
+  assert.equal(html, "☕ <b>Stralvè</b>\nкофейня — кофе и напитки · кофе");
   assert.doesNotMatch(html, /null|None|undefined|📍/);
   const full = placeCardHtml({ id: "1", name: "A & B", address: "Via X 1", website: "http://a.it/", kind_detail: "pub", format: [], suggested_by: "5" }, "cafe");
-  assert.match(full, /🍷 <b>A &amp; B<\/b>\nпаб\n📍 Via X 1\nhttp:\/\/a.it\/\n👥 от участников/);
+  assert.match(full, /🍷 <b>A &amp; B<\/b>\nпаб — пиво и закуски\n📍 Via X 1\nhttp:\/\/a.it\/\n👥 от участников/);
 });
 
 // ---------------------------------------------------------------- the bot
@@ -382,7 +382,7 @@ test("Milan in the bot: the same group screen as Parma (counts, pizzeria in food
   assert.match(b.text(), /\(3\/3\)/);
   assert.equal((b.text().match(/<b>/g) ?? []).length, 1 + 5, "15 = 5 + 5 + 5");
   const dry = placeCardHtml({ id: "1", name: "Dry Milano", address: null, website: null, kind_detail: "pizzeria", format: ["lunch", "dinner"], suggested_by: null }, "cafe");
-  assert.equal(dry, "🍝 <b>Dry Milano</b>\nпиццерия · обед, ужин");
+  assert.equal(dry, "🍝 <b>Dry Milano</b>\nпиццерия — пицца · обед, ужин");
   await b.press("f:g:gb");
   await b.press("f:g:coffee");
   assert.match(b.text(), /Bar Affori|Bugan Coffee|Caffè Pascucci|Cafezal/);

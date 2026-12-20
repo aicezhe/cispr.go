@@ -124,6 +124,8 @@ async function show(c: Ctx, chat: number, mid: number | null, st: FlowState, use
     const a = await answerDay(c.db, st.city!, st.day!, c.env, today, st.type, st.page ?? 0);
     messages = a.messages;
     buttons = await withPlacesButton(c, st, a.buttons);
+    // "nothing in the base" right above a button that opens a list reads as a contradiction: say what the button holds
+    if (a.empty && buttons.length > a.buttons.length) messages = messages.map((m) => m.replace(/ событий в базе нет\.$/, " событий нет, но есть постоянные данные:"));
   } else {
     messages = [s.text];
     buttons = s.buttons;
