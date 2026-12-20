@@ -48,7 +48,7 @@ export async function meetupLines(q: Queryable, type: ActivityId, fromKey: strin
       `SELECT m.id, m.title, m.scheduled_at, m.max_people, p.name AS place,
          (SELECT count(*)::int FROM meetup_participants mp WHERE mp.meetup_id = m.id AND mp.status = 'joined') AS taken
        FROM meetups m JOIN ${table} p ON p.id = m.activity_id
-       WHERE m.status = 'open' AND m.activity_type = $1 AND m.scheduled_at BETWEEN $2 AND $3 ORDER BY m.scheduled_at LIMIT 8`,
+       WHERE m.status = 'open' AND NOT m.is_private AND m.activity_type = $1 AND m.scheduled_at BETWEEN $2 AND $3 ORDER BY m.scheduled_at LIMIT 8`,
       [type, startOfRomeDay(parseRomeDay(fromKey)), endOfRomeDay(parseRomeDay(toKey))],
     );
     const label = SUBMIT_TYPES.find((t) => t.id === type)!.label;

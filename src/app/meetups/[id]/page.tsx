@@ -17,6 +17,7 @@ export default function MeetupPage({ params }: { params: Promise<{ id: string }>
   const { refreshMine, showToast } = useStore();
   const [busy, setBusy] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
 
   // After "Опубликовать" with the invite switch on, the create flow lands here with ?invite=1: open the sheet once.
@@ -72,6 +73,24 @@ export default function MeetupPage({ params }: { params: Promise<{ id: string }>
     }
   };
 
+  const cancel = async () => {
+    setBusy(true);
+    try {
+      await api(`/api/meetups/${m.id}/cancel`, { body: {} });
+      haptic("success");
+      showToast("Встреча отменена");
+      setConfirmCancel(false);
+      reload();
+      await refreshMine();
+    } catch (e) {
+      haptic("error");
+      showToast(e instanceof ApiError ? e.message : "Не получилось отменить");
+      reload();
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const decline = async () => {
     setBusy(true);
     try {
@@ -95,7 +114,8 @@ export default function MeetupPage({ params }: { params: Promise<{ id: string }>
         <span className="flex items-center gap-2 text-[11px] uppercase tracking-[0.14em] text-gold">
           <Icon name={m.activityType} size={18} /> {activityLabel(m.activityType)}
         </span>
-        <h1 className="mb-5 mt-3 font-serif text-3xl leading-tight">{meetupTitle(m)}</h1>
+        <h1 className="mt-3 font-serif text-3xl leading-tight">{meetupTitle(m)}</h1>
+        <p className="mb-5 mt-2 text-xs text-muted">{m.isPrivate ? "Приватная встреча: её нет в общем списке, попасть можно по приглашению" : "Открытая встреча: её видят все"}</p>
         {invited && (
           <p className="mb-4 rounded-3xl border border-gold/60 bg-cream p-4 text-sm leading-relaxed">
             <span className="font-medium">{m.myInvitation!.inviter}</span> приглашает вас на эту встречу.
@@ -166,9 +186,15 @@ export default function MeetupPage({ params }: { params: Promise<{ id: string }>
                   <Icon name="send" size={18} /> Пригласить
                 </Button>
               )}
-              <button onClick={() => setConfirmLeave(true)} className="w-full py-2 text-xs text-muted">
-                Покинуть встречу
-              </button>
+              {m.isCreator ? (
+                <button onClick={() => setConfirmCancel(true)} className="w-full py-2 text-xs text-muted">
+                  Отменить встречу
+                </button>
+              ) : (
+                <button onClick={() => setConfirmLeave(true)} className="w-full py-2 text-xs text-muted">
+                  Покинуть встречу
+                </button>
+              )}
             </>
           ) : (
             <>
@@ -186,6 +212,16 @@ export default function MeetupPage({ params }: { params: Promise<{ id: string }>
       )}
 
       {canInvite && <InviteSheet meetup={m} open={inviteOpen} onClose={() => setInviteOpen(false)} />}
+
+      <Sheet open={confirmCancel} onClose={() => setConfirmCancel(false)} title="Отменить встречу?">
+        <p className="mb-6 mt-2 text-sm leading-relaxed text-muted">
+          {m.participants.length > 1 ? "Остальные участники получат уведомление. " : ""}Встреча останется в «Моих встречах» как отменённая.
+        </p>
+        <div className="space-y-2">
+          <Button onClick={cancel} busy={busy}>Да, отменить встречу</Button>
+          <Button variant="ghost" onClick={() => setConfirmCancel(false)}>Не отменять</Button>
+        </div>
+      </Sheet>
 
       <Sheet open={confirmLeave} onClose={() => setConfirmLeave(false)} title="Покинуть встречу?">
         <p className="mb-6 mt-2 text-sm leading-relaxed text-muted">

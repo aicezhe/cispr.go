@@ -63,6 +63,7 @@ export type Meetup = {
   myInvites: string[]; // Telegram usernames I invited (only mine are ever sent to the client)
   joined: boolean; // is the current user a participant
   isCreator: boolean;
+  isPrivate: boolean; // not listed in «Готовые встречи»; reached by invitation or link
   // An invitation addressed to me (from the "Пригласить" flow), if any.
   myInvitation: { status: "pending" | "accepted" | "declined"; inviter: string } | null;
 };

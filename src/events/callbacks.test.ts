@@ -12,7 +12,7 @@ before(async () => {
   if (skip) return;
   h = await makeDb();
   for (const t of ["activity_cafe", "activity_walk", "activity_board_games"]) await h.db.query(`CREATE TABLE ${t} (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text)`);
-  await h.db.query("CREATE TABLE meetups (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), activity_type text, activity_id uuid, title text, scheduled_at timestamptz, max_people int, status text DEFAULT 'open')");
+  await h.db.query("CREATE TABLE meetups (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), activity_type text, activity_id uuid, title text, scheduled_at timestamptz, max_people int, status text DEFAULT 'open', is_private boolean NOT NULL DEFAULT false)");
   await h.db.query("CREATE TABLE meetup_participants (meetup_id uuid, status text)");
 });
 after(async () => { if (h) await h.drop(); });
@@ -188,7 +188,7 @@ test("migrations missing (0008 / 0006): the log names the missing column or tabl
     const src = await addSource(old.db, { name: "A", domain: "a.example" });
     await old.db.query(`INSERT INTO events (city, title, start_at, place_name, category, fingerprint, primary_source_id, status, price_type) VALUES ('parma','T',$1,'P','theater','x1',$2,'ok','free')`, [romeLocal(2026, 12, 19, 20, 0), src.id]);
     for (const t of ["activity_cafe", "activity_walk", "activity_board_games"]) await old.db.query(`CREATE TABLE ${t} (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text)`);
-    await old.db.query("CREATE TABLE meetups (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), activity_type text, activity_id uuid, title text, scheduled_at timestamptz, max_people int, status text DEFAULT 'open')");
+    await old.db.query("CREATE TABLE meetups (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), activity_type text, activity_id uuid, title text, scheduled_at timestamptz, max_people int, status text DEFAULT 'open', is_private boolean NOT NULL DEFAULT false)");
     await old.db.query("CREATE TABLE meetup_participants (meetup_id uuid, status text)");
     await old.db.query("ALTER TABLE events DROP COLUMN price_reduced"); // as if 0008 was never applied
     const saved = h; h = old;

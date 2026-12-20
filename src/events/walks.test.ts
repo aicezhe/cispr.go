@@ -21,7 +21,7 @@ before(async () => {
   if (skip) return;
   h = await makeDb();
   await h.db.query("CREATE TABLE activity_walk (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text)");
-  await h.db.query("CREATE TABLE meetups (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), activity_type text, activity_id uuid, title text, scheduled_at timestamptz, max_people int, status text DEFAULT 'open')");
+  await h.db.query("CREATE TABLE meetups (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), activity_type text, activity_id uuid, title text, scheduled_at timestamptz, max_people int, status text DEFAULT 'open', is_private boolean NOT NULL DEFAULT false)");
   await h.db.query("CREATE TABLE meetup_participants (meetup_id uuid, status text)");
 });
 after(async () => { if (h) await h.drop(); });

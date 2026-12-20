@@ -20,7 +20,7 @@ before(async () => {
   if (skip) return;
   h = await makeDb();
   await h.db.query("CREATE TABLE activity_board_games (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text)");
-  await h.db.query("CREATE TABLE meetups (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), activity_type text, activity_id uuid, title text, scheduled_at timestamptz, max_people int, status text DEFAULT 'open')");
+  await h.db.query("CREATE TABLE meetups (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), activity_type text, activity_id uuid, title text, scheduled_at timestamptz, max_people int, status text DEFAULT 'open', is_private boolean NOT NULL DEFAULT false)");
   await h.db.query("CREATE TABLE meetup_participants (meetup_id uuid, status text)");
 });
 after(async () => { if (h) await h.drop(); });
@@ -200,4 +200,22 @@ test("/suggest «Настолки»: fields unchanged; the approved place is a v
   assert.deepEqual((await h.db.query("SELECT type, kind_detail, address FROM venues WHERE name = 'Dadi e Pedine'")).rows[0], { type: "boardgames", kind_detail: "ludopub", address: "Via Dado 3" });
   const v = await bgView(h.db, "parma", 0);
   assert.match(v!.messages[0], /Dadi e Pedine<\/b>\nлюдопаб\n📍 Via Dado 3[\s\S]*👥 от участников/);
+});
+
+test("a private meetup is not announced in the bot; a cancelled one neither; an open one is", { skip }, async () => {
+  await reset();
+  await seedAllBg(h.db, DATA);
+  const place = (await h.db.query("INSERT INTO activity_board_games (name) VALUES ('Tana') RETURNING id")).rows[0].id;
+  const at = romeLocal(2026, 12, 19, 21, 0);
+  const ins = async (title: string, extra: string) => {
+    const m = (await h.db.query(`INSERT INTO meetups (activity_type, activity_id, title, scheduled_at, max_people${extra ? ", is_private, status" : ""}) VALUES ('board_games', $1, $2, $3, 6${extra}) RETURNING id`, [place, title, at])).rows[0].id;
+    await h.db.query("INSERT INTO meetup_participants VALUES ($1, 'joined')", [m]);
+  };
+  await ins("Открытая партия", "");
+  await ins("Закрытая партия", ", true, 'open'");
+  await ins("Отменённая партия", ", false, 'cancelled'");
+  const b = bot();
+  await toBg(b, "parma");
+  assert.match(b.text(), /Открытая партия/);
+  assert.ok(!/Закрытая партия|Отменённая партия/.test(b.text()));
 });

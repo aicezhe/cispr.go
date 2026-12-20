@@ -55,6 +55,7 @@ export default function Create() {
   const [timeOpen, setTimeOpen] = useState(false);
   const [openedAt] = useState(() => Date.now()); // "future" is judged against when the form was opened; the server checks again
   const [inviteAfter, setInviteAfter] = useState(true);
+  const [isPrivate, setIsPrivate] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -109,6 +110,7 @@ export default function Create() {
           description: description.trim() || null,
           minPeople: 2, // the number the organizer names is the limit; a meetup can go ahead with two
           maxPeople: people,
+          isPrivate,
         },
       });
       haptic("success");
@@ -213,8 +215,26 @@ export default function Create() {
               <ReviewRow icon="clock" label="Когда" value={iso ? formatWhen(iso) : ""} />
               <ReviewRow icon="users" label="Группа" value={peopleLabel(people)} />
               {title.trim() && <ReviewRow icon="calendar" label="Название" value={title.trim()} />}
+              <ReviewRow icon="users" label="Видимость" value={isPrivate ? "Приватная" : "Открытая"} />
             </div>
             {description.trim() && <p className="whitespace-pre-line text-sm leading-relaxed text-muted">{description.trim()}</p>}
+
+            <button
+              role="switch"
+              aria-checked={isPrivate}
+              onClick={() => setIsPrivate(!isPrivate)}
+              className="press flex w-full items-center justify-between gap-4 rounded-3xl border border-line bg-cream p-5 text-left"
+            >
+              <span>
+                <span className="block font-serif text-lg">Приватная встреча</span>
+                <span className="block text-xs leading-relaxed text-muted">
+                  {isPrivate ? "Её не будет в общем списке: придут только те, кого вы пригласите" : "Выключено: встречу увидят все в «Готовых встречах»"}
+                </span>
+              </span>
+              <span className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${isPrivate ? "bg-navy" : "bg-line"}`}>
+                <span className="absolute left-0.5 top-0.5 h-6 w-6 rounded-full bg-cream shadow transition-transform" style={{ transform: `translateX(${isPrivate ? 20 : 0}px)` }} />
+              </span>
+            </button>
 
             {/* Invitations need the meetup to exist (the link contains its id), so they open right after publishing. */}
             <button

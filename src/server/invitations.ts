@@ -117,3 +117,9 @@ export async function declineInvitation(viewerId: string, meetupId: string): Pro
   );
   if (!r.rowCount) throw new HttpError(404, "Приглашения нет или вы уже ответили на него");
 }
+
+// Best effort: tell the other participants that the organizer cancelled. A failure to deliver never fails the cancellation.
+export async function notifyCancelled(m: Meetup, telegramIds: number[]): Promise<void> {
+  const text = `Встреча отменена организатором: ${meetupTitle(m)}, ${formatWhen(m.scheduledAt)}, ${m.place.name}.`;
+  await Promise.all(telegramIds.map((id) => sendInvite(id, text, inviteLink(m.id)).catch(() => undefined)));
+}

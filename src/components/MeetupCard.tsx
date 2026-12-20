@@ -22,7 +22,10 @@ export function MeetupCard({ meetup: m, mode = "ready", index }: { meetup: Meetu
           {activityLabel(m.activityType)}
         </span>
         {mode === "mine" ? (
-          <Pill tone={past ? "line" : "navy"}>{statusLabel(m)}</Pill>
+          <span className="flex shrink-0 items-center gap-1.5">
+            {m.isPrivate && <Pill tone="gold">Приватная</Pill>}
+            <Pill tone={past ? "line" : "navy"}>{statusLabel(m)}</Pill>
+          </span>
         ) : m.joined ? (
           <Pill tone="navy">Вы идёте</Pill>
         ) : null}

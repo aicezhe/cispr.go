@@ -23,6 +23,7 @@ export const POST = handle(async (req) => {
     description: text(b.description, 500),
     minPeople: int(b.minPeople, "Минимум людей", 2, 30),
     maxPeople: int(b.maxPeople, "Максимум людей", 2, 30),
+    isPrivate: b.isPrivate === true,
   });
   return { id };
 });

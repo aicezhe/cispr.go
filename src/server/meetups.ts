@@ -51,7 +51,7 @@ async function createCustomPlace(db: PoolClient, type: ActivityId, name: string)
 
 type MeetupRow = {
   id: string; activity_type: ActivityId; title: string | null; description: string | null;
-  scheduled_at: Date; min_people: number; max_people: number; status: MeetupStatus; creator_id: string;
+  scheduled_at: Date; min_people: number; max_people: number; status: MeetupStatus; creator_id: string; is_private: boolean;
   creator: Person; place: PlaceRow & { startsAt?: string }; participants: Person[]; invites_count: number; my_invites: string[];
   my_invitation: { status: "pending" | "accepted" | "declined"; inviter: string } | null;
 };
@@ -59,7 +59,7 @@ type MeetupRow = {
 // One query returns a meetup together with its place, participants and invite counts.
 // $1 is always the viewer (the current user).
 const SELECT = `
-  SELECT m.id, m.activity_type, m.title, m.description, m.scheduled_at, m.min_people, m.max_people, m.status, m.creator_id,
+  SELECT m.id, m.activity_type, m.title, m.description, m.scheduled_at, m.min_people, m.max_people, m.status, m.creator_id, m.is_private,
     jsonb_build_object('id', cr.id, 'firstName', cr.first_name, 'username', cr.username, 'photoUrl', cr.photo_url) AS creator,
     jsonb_build_object('id', p.id, 'name', p.name, 'address', p.address, 'website', p.website,
                        'lat', p.lat, 'lon', p.lon, 'startsAt', p.starts_at) AS place,
@@ -84,7 +84,7 @@ function toMeetup(r: MeetupRow, viewerId: string): Meetup {
     scheduledAt: r.scheduled_at.toISOString(), minPeople: r.min_people, maxPeople: r.max_people,
     status: r.status, creatorId: r.creator_id, creator: r.creator, place,
     participants: r.participants, invitesCount: r.invites_count, myInvites: r.my_invites,
-    joined: r.participants.some((p) => p.id === viewerId), isCreator: r.creator_id === viewerId,
+    joined: r.participants.some((p) => p.id === viewerId), isCreator: r.creator_id === viewerId, isPrivate: r.is_private,
     myInvitation: r.my_invitation,
   };
 }
@@ -93,7 +93,7 @@ function toMeetup(r: MeetupRow, viewerId: string): Meetup {
 // type = null means every activity type.
 export async function readyMeetups(viewerId: string, type: ActivityId | null): Promise<Meetup[]> {
   const { rows } = await query<MeetupRow>(
-    `${SELECT} WHERE m.status = 'open' AND m.scheduled_at > now() AND m.creator_id <> $1
+    `${SELECT} WHERE m.status = 'open' AND NOT m.is_private AND m.scheduled_at > now() AND m.creator_id <> $1
        AND ($2::activity_type IS NULL OR m.activity_type = $2::activity_type)
      ORDER BY m.scheduled_at LIMIT 100`,
     [viewerId, type],
@@ -164,6 +164,7 @@ export type CreateInput = {
   description: string | null;
   minPeople: number;
   maxPeople: number;
+  isPrivate?: boolean;
 };
 
 export async function createMeetup(viewerId: string, input: CreateInput): Promise<string> {
@@ -189,9 +190,9 @@ async function createMeetupRow(viewerId: string, input: CreateInput): Promise<st
     }
 
     const { rows } = await db.query<{ id: string }>(
-      `INSERT INTO meetups (creator_id, activity_type, activity_id, title, description, scheduled_at, min_people, max_people)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
-      [viewerId, input.activityType, placeId, input.title, input.description, input.scheduledAt, input.minPeople, input.maxPeople],
+      `INSERT INTO meetups (creator_id, activity_type, activity_id, title, description, scheduled_at, min_people, max_people, is_private)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+      [viewerId, input.activityType, placeId, input.title, input.description, input.scheduledAt, input.minPeople, input.maxPeople, input.isPrivate === true],
     );
     const id = rows[0].id;
     await db.query("INSERT INTO meetup_participants (meetup_id, profile_id) VALUES ($1, $2)", [id, viewerId]);
@@ -247,5 +248,25 @@ export async function leaveMeetup(viewerId: string, meetupId: string) {
     const left = await db.query("SELECT 1 FROM meetup_participants WHERE meetup_id = $1 AND status = 'joined'", [meetupId]);
     if (!left.rowCount) await db.query("UPDATE meetups SET status = 'cancelled', updated_at = now() WHERE id = $1", [meetupId]);
     else await syncStatus(db, meetupId);
+  });
+}
+
+// The organizer cancels an upcoming meetup. Returns the other participants (to tell them), the row stays as history with status 'cancelled'.
+export async function cancelMeetup(viewerId: string, meetupId: string): Promise<{ telegramIds: number[] }> {
+  return inTransaction(async (db) => {
+    const { rows } = await db.query<{ creator_id: string; status: MeetupStatus; scheduled_at: Date }>("SELECT creator_id, status, scheduled_at FROM meetups WHERE id = $1 FOR UPDATE", [meetupId]);
+    const m = rows[0];
+    if (!m) throw new HttpError(404, "Встреча не найдена");
+    if (m.creator_id !== viewerId) throw new HttpError(403, "Отменить встречу может только организатор");
+    if (m.status === "cancelled") throw new HttpError(409, "Встреча уже отменена");
+    if (m.status === "done" || m.scheduled_at.getTime() < Date.now()) throw new HttpError(409, "Встреча уже прошла");
+    await db.query("UPDATE meetups SET status = 'cancelled', updated_at = now() WHERE id = $1", [meetupId]);
+    await db.query("UPDATE meetup_invitations SET status = 'declined', responded_at = now() WHERE meetup_id = $1 AND status = 'pending'", [meetupId]);
+    const who = await db.query<{ telegram_id: string }>(
+      `SELECT p.telegram_id FROM meetup_participants mp JOIN profiles p ON p.id = mp.profile_id
+        WHERE mp.meetup_id = $1 AND mp.status = 'joined' AND mp.profile_id <> $2 AND p.can_receive_bot_messages AND p.telegram_id > 0`,
+      [meetupId, viewerId],
+    );
+    return { telegramIds: who.rows.map((r) => Number(r.telegram_id)) };
   });
 }
