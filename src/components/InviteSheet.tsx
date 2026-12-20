@@ -18,7 +18,15 @@ export function InviteSheet({ meetup, open, onClose }: { meetup: Meetup; open: b
   const [busy, setBusy] = useState(false);
   const [sending, setSending] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
-  const candidates = useApi<Candidate[]>(open ? `/api/meetups/${meetup.id}/invite-candidates` : null);
+  // Every opening is a new request: without the counter the sheet showed the list of the previous opening until the answer arrived,
+  // so someone already invited was offered again (and the tap on «Позвать» was answered with «уже приглашён»).
+  const [opened, setOpened] = useState(0);
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setOpened((n) => n + 1);
+  }
+  const candidates = useApi<Candidate[]>(open ? `/api/meetups/${meetup.id}/invite-candidates?o=${opened}` : null);
 
   const share = async () => {
     setBusy(true);
