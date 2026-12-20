@@ -13,7 +13,7 @@ import { previewHtml } from "./placePreview.ts";
 import { validateSubmission } from "./submitValidate.ts";
 import { CITIES, type City, type Env } from "./types.ts";
 import {
-  approveEvent, cancelOwn, dm, getAuthor, loadCard, myEvents, pendingEvents, priceText, rejectEvent, reviewButtons, setAuthorFlag, cardText,
+  approveEvent, cancelOwn, dm, getAuthor, hideButtons, loadCard, myEvents, pendingEvents, priceText, rejectEvent, reviewButtons, setAuthorFlag, cardText,
   type Ctx as UCtx,
 } from "./userEvents.ts";
 
@@ -159,7 +159,7 @@ export async function handleModerationCallback(cb: Cb, c: Ctx): Promise<void> {
     const r = await approveEvent(c.db, id);
     await ack(r.changed ? "Одобрено" : "Уже обработано");
     if (!r.changed) return;
-    await edit(`✅ Одобрено: ${title}`);
+    await edit(`✅ Одобрено: ${title}`, hideButtons(id)); // «Скрыть» stays: an approved item can be taken back later
     await dm(r.authorId, `✅ Ваш${place ? "е место" : "е событие"} «${esc(r.title)}» ${place ? "принято" : "одобрено и опубликовано"}. Спасибо!`, uctx(c));
     if (r.trustedNow) await sendMessage(chat, `⭐ Автор ${r.authorId} одобрен ${3}-й раз и теперь доверенный: его события публикуются сразу. Отменить: /untrust ${r.authorId}`, undefined, c.env, c.f);
   } else if (action === "no") {
