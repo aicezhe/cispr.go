@@ -3,7 +3,8 @@
 //     The bot never needs to message anybody.
 //  2. bot message: for people who already use the app AND allowed the bot to write to them, the bot sends
 //     them the invitation directly. A pending invitation does not hold a seat.
-import { query } from "@/lib/db";
+import { getDb, query } from "@/lib/db";
+import { logUsageForProfile } from "../analytics/usage.ts";
 import { activityLabel, formatWhen, isUpcoming, meetupTitle, seatsFree, type Meetup, type Person } from "@/lib/data";
 import { invitationText } from "@/lib/meetupText";
 import { requireEnv } from "./auth";
@@ -94,6 +95,7 @@ export async function inviteProfile(viewer: { id: string; first_name: string }, 
     [meetupId, viewer.id, inviteeId],
   );
   if (!ins.rowCount) throw new HttpError(409, `${invitee.first_name} уже приглашён(а)`);
+  await logUsageForProfile(getDb(), viewer.id, "invitation_sent", { kind: "bot" });
 
   const sent = await sendInvite(Number(invitee.telegram_id), inviteText(m, viewer.first_name), inviteLink(meetupId));
   if (sent.ok) return;

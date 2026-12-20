@@ -17,6 +17,7 @@ import { SUBMIT_TYPES, isActivityId } from "./typeMap.ts";
 import { inlinePlaceRows, isGroupKey, isPlaceType, isPlacesState, placesView, stateAfter, type PlacesView } from "../places/list.ts";
 import { editPlain, sendPlain, tg } from "./tg.ts";
 import { scrub } from "./guard.ts";
+import { logUsage } from "../analytics/usage.ts";
 import { CITIES, type City, type Env } from "./types.ts";
 
 export const FLOW_DAYS_AHEAD = 60; // the date picker offers today .. today + 60 days
@@ -118,6 +119,7 @@ async function show(c: Ctx, chat: number, mid: number | null, st: FlowState, use
   const s = screenFor(st, pref, today);
   const places = s.view === "result" ? await placesFor(c, st) : null;
   if (places) {
+    if ((st.page ?? 0) === 0 && st.city && st.type) await logUsage(c.db, userId, "places_list_opened", { city: st.city, kind: st.type }); // opening, not paging
     messages = places.messages;
     buttons = places.buttons;
   } else if (s.view === "result") {
@@ -277,6 +279,7 @@ export async function handlePublic(u: PublicUpdate, c: Ctx): Promise<void> {
     return void (await sendMessage(m.chat.id, "Готово: сохранённый город удалён.", undefined, c.env, c.f));
   }
   if (parsed.action === "help") {
+    if (/^\/start\b/i.test(m.text)) await logUsage(c.db, m.from.id, "bot_start");
     return void (await sendMessage(m.chat.id, esc(HELP_TEXT), [[{ text: "Найти события", callback_data: "f:new" }]], c.env, c.f));
   }
   const q = parseEventsQuery(m.text, ctx) ?? { city: null, day: null, type: null };

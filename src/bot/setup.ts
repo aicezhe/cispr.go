@@ -5,7 +5,7 @@ import { COMMANDS, hasHandler, WEBHOOK_HANDLERS, type CommandDef, type Handlers 
 import { BOT_DESCRIPTION, BOT_SHORT_DESCRIPTION, MENU_BUTTON_LABEL } from "./profile.ts";
 
 export type Call = { label: string; method: string; body: Record<string, unknown> };
-export type PlanOpts = { menuButton?: boolean; appUrl?: string };
+export type PlanOpts = { menuButton?: boolean; appUrl?: string; adminOnly?: boolean };
 export type Plan = { calls: Call[]; warnings: string[] };
 
 const NAME_RE = /^[a-z][a-z0-9_]{0,31}$/; // Telegram: 1-32 chars, lowercase letters, digits, underscore
@@ -28,11 +28,13 @@ export function buildPlan(env: Env, opts: PlanOpts = {}, registry: CommandDef[] 
   if (errors.length) throw new Error(`Refusing to register commands:\n  ${errors.join("\n  ")}`);
 
   const warnings: string[] = [];
-  const calls: Call[] = [{ label: "commands (everybody)", method: "setMyCommands", body: { commands: toMenu(publicList), scope: { type: "default" } } }];
+  // adminOnly: touch nothing but the admin chat's menu (the public menu, descriptions and menu button stay exactly as they are in Telegram)
+  const calls: Call[] = opts.adminOnly ? [] : [{ label: "commands (everybody)", method: "setMyCommands", body: { commands: toMenu(publicList), scope: { type: "default" } } }];
   const admin = (env.ADMIN_TELEGRAM_ID ?? "").trim();
   if (/^\d+$/.test(admin)) {
     calls.push({ label: "commands (admin chat)", method: "setMyCommands", body: { commands: toMenu([...publicList, ...adminList]), scope: { type: "chat", chat_id: Number(admin) } } });
   } else warnings.push(admin ? "ADMIN_TELEGRAM_ID is not a number: admin menu skipped" : "ADMIN_TELEGRAM_ID is not set: admin menu skipped");
+  if (opts.adminOnly) return { calls, warnings };
   calls.push({ label: "description", method: "setMyDescription", body: { description: BOT_DESCRIPTION } });
   calls.push({ label: "short description", method: "setMyShortDescription", body: { short_description: BOT_SHORT_DESCRIPTION } });
   if (opts.menuButton) {

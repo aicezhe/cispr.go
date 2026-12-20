@@ -22,6 +22,7 @@ export const COMMANDS: CommandDef[] = [
   { name: "forget", description: "Забыть выбранный город", kind: "hidden" },
   { name: "start", description: "Приветствие и справка", kind: "hidden" },
   // admin chat only
+  { name: "stats", description: "Статистика использования: /stats today|7d|30d|all (админ)", kind: "admin" },
   { name: "sources", description: "Источники событий (админ)", kind: "admin" },
   { name: "venues", description: "Площадки и выставки (админ)", kind: "admin" },
   { name: "venue", description: "Одна площадка по id или названию (админ)", kind: "admin" },

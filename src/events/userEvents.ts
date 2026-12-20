@@ -1,6 +1,7 @@
 // User-submitted events: one server function for submitting (bot and Mini App), moderation, and author self-service.
 // Statuses: needs_review -> ok | rejected; ok -> rejected (hide) | cancelled; needs_review -> cancelled.
 // Public code paths (digest, bot queries) only ever read status = 'ok'.
+import { logUsage } from "../analytics/usage.ts";
 import { inTx, type Db, type Queryable } from "./db.ts";
 import { esc } from "./format.ts";
 import { materialize, dematerialize, isExhibitionKind } from "./placeMaterialize.ts";
@@ -124,6 +125,12 @@ export async function notifyAdmin(db: Queryable, id: string, ctx: Ctx, head?: st
 const SUBMIT_COLS = `city, title, start_at, end_at, all_day, place_name, address, category, price_type, price_from, price_to, url, description_short, status, fingerprint, primary_source_id, submitted_by_telegram_id, submitted_at, description_by`;
 
 export async function submitEvent(db: Db, telegramId: number, raw: unknown, ctx: Ctx): Promise<SubmitResult> {
+  const r = await submitEventRow(db, telegramId, raw, ctx);
+  if (r.ok) await logUsage(db, telegramId, "suggestion_submitted", { kind: "event" });
+  return r;
+}
+
+async function submitEventRow(db: Db, telegramId: number, raw: unknown, ctx: Ctx): Promise<SubmitResult> {
   const now = ctx.now ?? new Date();
   const v = validateSubmission(raw, now);
   if (!v.ok) return { ok: false, code: "invalid", error: v.error };
@@ -217,6 +224,12 @@ export async function editOwn(db: Db, id: string, telegramId: number, raw: unkno
 export type Decision = { changed: false } | { changed: true; authorId: number; title: string; trustedNow?: boolean; reason?: string | null };
 
 export async function approveEvent(db: Db, id: string): Promise<Decision> {
+  const d = await approveRow(db, id);
+  if (d.changed) await logUsage(db, d.authorId, "suggestion_approved");
+  return d;
+}
+
+async function approveRow(db: Db, id: string): Promise<Decision> {
   return inTx<Decision>(db, async (q) => {
     const r = await q.query(
       `UPDATE events SET status = 'ok', moderation_note = NULL, updated_at = now() WHERE id = $1 AND status = 'needs_review' AND submitted_by_telegram_id IS NOT NULL RETURNING submitted_by_telegram_id AS a, title`,
@@ -234,6 +247,12 @@ export async function approveEvent(db: Db, id: string): Promise<Decision> {
 }
 
 export async function rejectEvent(db: Db, id: string, reason: string | null): Promise<Decision> {
+  const d = await rejectRow(db, id, reason);
+  if (d.changed) await logUsage(db, d.authorId, "suggestion_rejected");
+  return d;
+}
+
+async function rejectRow(db: Db, id: string, reason: string | null): Promise<Decision> {
   return inTx<Decision>(db, async (q) => {
     const note = reason ? reason.slice(0, 200) : null;
     const r = await q.query(

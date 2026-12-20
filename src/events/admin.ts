@@ -1,4 +1,5 @@
 // Admin bot: /sources, /preview, /addevent (guided), and the Включить/Отклонить buttons. Only ADMIN_TELEGRAM_ID is served.
+import { computeStats, formatStats, parsePeriod } from "../analytics/stats.ts";
 import { gateBlocks } from "../gate/botGate.ts";
 import type { Env } from "./types.ts";
 import type { Db } from "./db.ts";
@@ -203,7 +204,7 @@ async function advance(c: Ctx, chat: number, text: string, dlg: Dialog) {
 }
 
 // Admin-only commands handled below (private chat with ADMIN_TELEGRAM_ID). src/bot/commands.ts checks its admin list against this.
-export const ADMIN_COMMANDS_HANDLED = ["/sources", "/venues", "/venue", "/addvenue", "/preview", "/addevent", "/cancel", ...DESCRIBE_COMMANDS, ...PRICE_COMMANDS, ...CURATE_COMMANDS, ...USER_ADMIN_COMMANDS] as const;
+export const ADMIN_COMMANDS_HANDLED = ["/sources", "/venues", "/venue", "/addvenue", "/preview", "/addevent", "/cancel", ...DESCRIBE_COMMANDS, ...PRICE_COMMANDS, ...CURATE_COMMANDS, ...USER_ADMIN_COMMANDS, "/stats"] as const;
 
 // Entry point of the webhook: every handler runs inside the guard (answer the callback, log, "Что-то пошло не так" + [Назад]).
 export async function handleUpdate(u: Update, c: Ctx): Promise<void> {
@@ -265,6 +266,11 @@ async function dispatchUpdate(u: Update, c: Ctx): Promise<void> {
   const dlg0 = adminHere && !text.startsWith("/") ? await getState<Dialog>(c.db, `dialog:${chat}`) : null;
   if (!adminHere || !((ADMIN_COMMANDS_HANDLED as readonly string[]).includes(cmd) || dlg0)) {
     return handlePublic(u as Parameters<typeof handlePublic>[0], c);
+  }
+  if (cmd === "/stats") {
+    const period = parsePeriod(text.split(/\s+/)[1]);
+    if (!period) return void (await sendMessage(chat, "Период: today, 7d, 30d или all. Например: /stats 30d", undefined, c.env, c.f));
+    return void (await sendMessage(chat, esc(formatStats(await computeStats(c.db, period, c.now ?? new Date()))), undefined, c.env, c.f));
   }
   if ((USER_ADMIN_COMMANDS as readonly string[]).includes(cmd)) return handleUserAdminCommand(cmd, text, chat, c);
   if ((CURATE_COMMANDS as readonly string[]).includes(cmd)) {

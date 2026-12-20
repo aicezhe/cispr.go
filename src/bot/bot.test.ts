@@ -36,9 +36,9 @@ test("scope separation: default scope has public commands only, the admin chat h
   assert.deepEqual(names(def), ["events", "suggest", "myevents", "help"]);
   assert.deepEqual(def.body.scope, { type: "default" });
   assert.deepEqual(adm.body.scope, { type: "chat", chat_id: 42 });
-  assert.deepEqual(names(adm), ["events", "suggest", "myevents", "help", "sources", "venues", "venue", "pending", "suggested", "trust", "untrust", "ban", "unban", "preview", "addevent", "cancel"]);
+  assert.deepEqual(names(adm), ["events", "suggest", "myevents", "help", "stats", "sources", "venues", "venue", "pending", "suggested", "trust", "untrust", "ban", "unban", "preview", "addevent", "cancel"]);
   assert.ok((adm.body.commands as unknown[]).length <= 100);
-  for (const a of ["sources", "venues", "venue", "pending", "suggested", "trust", "untrust", "ban", "unban", "preview", "addevent", "cancel"]) assert.ok(!names(def).includes(a));
+  for (const a of ["stats", "sources", "venues", "venue", "pending", "suggested", "trust", "untrust", "ban", "unban", "preview", "addevent", "cancel"]) assert.ok(!names(def).includes(a));
   for (const hidden of ["start", "today", "tomorrow", "weekend", "forget"]) assert.ok(!names(def).includes(hidden) && !names(adm).includes(hidden), hidden); // hidden stays hidden
   for (const d of ["describe", "redescribe", "describe_info", "priceinfo", "reprice", "addvenue"]) assert.ok(!names(def).includes(d) && !names(adm).includes(d)); // admin_hidden: in no menu
 });

@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import { getDb, query } from "@/lib/db";
 import type { ActivityId, Meetup, MeetupStatus, Person, Place } from "@/lib/data";
+import { logUsageForProfile } from "../analytics/usage.ts";
 import { HttpError } from "./http";
 
 // ---- places -------------------------------------------------------------------
@@ -166,6 +167,12 @@ export type CreateInput = {
 };
 
 export async function createMeetup(viewerId: string, input: CreateInput): Promise<string> {
+  const id = await createMeetupRow(viewerId, input);
+  await logUsageForProfile(getDb(), viewerId, "meetup_created", { kind: input.activityType });
+  return id;
+}
+
+async function createMeetupRow(viewerId: string, input: CreateInput): Promise<string> {
   if (input.scheduledAt.getTime() < Date.now() + 5 * 60_000) throw new HttpError(400, "Выберите время в будущем");
   if (input.minPeople > input.maxPeople) throw new HttpError(400, "Минимум не может быть больше максимума");
 
@@ -194,6 +201,7 @@ export async function createMeetup(viewerId: string, input: CreateInput): Promis
 }
 
 export async function joinMeetup(viewerId: string, meetupId: string) {
+  let accepted = false;
   await inTransaction(async (db) => {
     // FOR UPDATE locks the meetup row, so two people joining the last seat at once cannot both succeed.
     const { rows } = await db.query<{ status: MeetupStatus; max_people: number; scheduled_at: Date }>(
@@ -215,9 +223,11 @@ export async function joinMeetup(viewerId: string, meetupId: string) {
       [meetupId, viewerId],
     );
     // Joining answers an invitation addressed to me, if there is a pending one.
-    await db.query("UPDATE meetup_invitations SET status = 'accepted', responded_at = now() WHERE meetup_id = $1 AND invitee_id = $2 AND status = 'pending'", [meetupId, viewerId]);
+    const inv = await db.query("UPDATE meetup_invitations SET status = 'accepted', responded_at = now() WHERE meetup_id = $1 AND invitee_id = $2 AND status = 'pending'", [meetupId, viewerId]);
+    accepted = (inv.rowCount ?? 0) > 0;
     await syncStatus(db, meetupId);
   });
+  if (accepted) await logUsageForProfile(getDb(), viewerId, "invitation_accepted", { kind: "bot" });
 }
 
 export async function leaveMeetup(viewerId: string, meetupId: string) {

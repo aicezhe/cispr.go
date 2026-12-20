@@ -3,6 +3,7 @@ import { arg, flag, pool } from "./_events-env.mjs";
 import { runIngest, monitoringAlerts, exhibitionNotifier } from "../src/events/ingest.ts";
 import { createClaudeLlm } from "../src/events/adapters/llm.ts";
 import { sendAdmin } from "../src/events/tg.ts";
+import { purgeUsageEvents } from "../src/analytics/usage.ts";
 
 const db = pool();
 try {
@@ -22,6 +23,11 @@ try {
   if (d) {
     for (const c of d.details) console.log(`   describe: ${c.result} model=${c.model} in=${c.input} out=${c.output} "${c.title}"${c.reason ? ` (${c.reason})` : ""}`);
     console.log(`descriptions: model=${d.model} calls=${d.calls} written=${d.written} rejected=${d.rejected} skipped=${d.skipped} errors=${d.errors}${d.capped ? " (call budget reached)" : ""} tokens in/out=${d.inputTokens}/${d.outputTokens} est. cost=$${d.costUsd.toFixed(4)} (estimate)`);
+  }
+  if (!dry && !city) {
+    // daily housekeeping on the full scheduled run: usage log older than 180 days (docs/analytics.md); never fails the run
+    const purged = await purgeUsageEvents(db);
+    if (purged) console.log(`usage log: ${purged} row(s) older than 180 days removed`);
   }
   if (!dry) {
     const cities = city ? [city] : ["parma"];

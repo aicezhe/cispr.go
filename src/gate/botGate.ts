@@ -6,6 +6,7 @@
 import { answerCallback, editMessage, sendMessage, tg } from "../events/tg.ts";
 import type { Queryable } from "../events/db.ts";
 import type { Env } from "../events/types.ts";
+import { logUsage } from "../analytics/usage.ts";
 import { GATE_CHECK_DATA, NOT_FOUND_NOTE, SUBSCRIBE_TEXT, checkMember, gateButtons, gateConfig, mayNoticeInGroup } from "./gate.ts";
 
 export type GateUpdate = {
@@ -25,6 +26,7 @@ export async function gateBlocks<U extends GateUpdate>(u: U, c: Ctx, resume: (u:
     const priv = m.chat.id > 0 && (m.chat.type ?? "private") === "private";
     if (!priv && !(m.text ?? "").startsWith("/")) return false; // chatter in a group is not directed at the bot
     if ((await checkMember(deps, m.from.id)) !== "no") return false;
+    await logUsage(c.db, m.from.id, "gate_blocked", { kind: "bot" });
     if (priv) await sendMessage(m.chat.id, SUBSCRIBE_TEXT, gateButtons(cfg), c.env, c.f);
     else if (await mayNoticeInGroup(deps, m.chat.id, m.from.id)) await sendMessage(m.chat.id, "Чтобы пользоваться ботом, подпишитесь на канал.", gateButtons(cfg, false), c.env, c.f);
     return true;
@@ -41,6 +43,7 @@ export async function gateBlocks<U extends GateUpdate>(u: U, c: Ctx, resume: (u:
       if (cb.message) await editMessage(cb.message.chat.id, cb.message.message_id, SUBSCRIBE_TEXT + NOT_FOUND_NOTE, c.env, c.f, gateButtons(cfg));
       return true;
     }
+    await logUsage(c.db, cb.from.id, "gate_passed", { kind: "bot" });
     await answerCallback(cb.id, "Спасибо!", c.env, c.f);
     if (cb.message) await editMessage(cb.message.chat.id, cb.message.message_id, "✅ Подписка найдена. Добро пожаловать!", c.env, c.f);
     if (priv) await resume({ message: { chat: { id: chat!, type: "private" }, from: cb.from, text: "/start" } });
@@ -48,6 +51,7 @@ export async function gateBlocks<U extends GateUpdate>(u: U, c: Ctx, resume: (u:
   }
 
   if ((await checkMember(deps, cb.from.id)) !== "no") return false;
+  await logUsage(c.db, cb.from.id, "gate_blocked", { kind: "bot" });
   await tg("answerCallbackQuery", { callback_query_id: cb.id, text: "Сначала подпишитесь на канал", show_alert: true }, c.env, c.f);
   if (priv) await sendMessage(chat!, SUBSCRIBE_TEXT, gateButtons(cfg), c.env, c.f);
   return true;

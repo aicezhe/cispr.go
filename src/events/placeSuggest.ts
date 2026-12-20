@@ -2,6 +2,7 @@
 //  - the suggestion is an events row (submitted_by_telegram_id + suggest_kind + suggest_data): the queue, the author's limits and /myevents already work on those;
 //  - approval makes a venue (museum / theatre / permanent_place) for a place, or leaves the exhibition row as the card (exhibition kinds);
 //  - user words stay user words: description_by / price_by = 'user'. Nothing the author typed is fetched.
+import { logUsage } from "../analytics/usage.ts";
 import { inTx, type Db, type Queryable } from "./db.ts";
 import { esc } from "./format.ts";
 import { nameKey } from "./clubs.ts";
@@ -81,6 +82,12 @@ export function validateDraft(data: Record<string, unknown>, now: Date): { ok: t
 }
 
 export async function submitPlace(db: Db, userId: number, raw: Record<string, unknown>, ctx: Ctx): Promise<PlaceResult> {
+  const r = await submitPlaceRow(db, userId, raw, ctx);
+  if (r.ok) await logUsage(db, userId, "suggestion_submitted", { kind: "place" });
+  return r;
+}
+
+async function submitPlaceRow(db: Db, userId: number, raw: Record<string, unknown>, ctx: Ctx): Promise<PlaceResult> {
   const now = ctx.now ?? new Date();
   const v = validateDraft(raw, now);
   if (!v.ok) return { ok: false, code: "invalid", error: v.error };
