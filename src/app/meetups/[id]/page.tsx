@@ -161,9 +161,6 @@ export default function MeetupPage({ params }: { params: Promise<{ id: string }>
         <div className="sticky bottom-0 space-y-2 border-t border-line bg-page px-5 pb-6 pt-4">
           {m.joined ? (
             <>
-              <Button href={`/chats/${m.id}`}>
-                <Icon name="chat" size={18} /> Открыть чат группы
-              </Button>
               {canInvite && seatsFree(m) > 0 && (
                 <Button variant="ghost" onClick={() => setInviteOpen(true)}>
                   <Icon name="send" size={18} /> Пригласить

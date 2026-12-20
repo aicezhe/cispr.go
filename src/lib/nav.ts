@@ -6,7 +6,7 @@
 //  back     browser/Telegram back or router.back(): slides in from the left
 export type Direction = "none" | "tab" | "forward" | "back";
 
-export const TAB_PATHS = ["/", "/my", "/chats", "/profile"];
+export const TAB_PATHS = ["/", "/my", "/profile"];
 
 // Our own stack of visited screens. A deep link (e.g. /meetups/<id> opened from an invitation) starts a
 // stack of length 1, so "back" there must go Home instead of doing nothing.

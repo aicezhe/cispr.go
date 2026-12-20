@@ -14,7 +14,6 @@ import { Button } from "./ui";
 const TABS: { href: string; label: string; icon: IconName }[] = [
   { href: "/", label: "Главная", icon: "home" },
   { href: "/my", label: "Встречи", icon: "calendar" },
-  { href: "/chats", label: "Чаты", icon: "chat" },
   { href: "/profile", label: "Профиль", icon: "user" },
 ];
 

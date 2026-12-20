@@ -9,11 +9,10 @@ import { setupTelegram, tg } from "./telegram";
 //  - auth: who is signed in
 //  - mine: every meetup I created or joined, past and future (home, "Встречи" tab, chats)
 //  - readyFilter: the type chip chosen on "Готовые встречи", kept while you open a meetup and come back
-//  - toast + local chat notes
+//  - toast
 // Everything else (places, meetup lists) is fetched per screen with useApi.
 
 export type Auth = { status: "loading" } | { status: "ready"; me: Profile } | { status: "error"; message: string };
-export type Note = { id: string; text: string; at: string };
 
 type Store = {
   auth: Auth;
@@ -24,14 +23,11 @@ type Store = {
   upcoming: Meetup[]; // my meetups that have not happened yet, nearest first
   readyFilter: ActivityId | "all";
   setReadyFilter: (f: ActivityId | "all") => void;
-  notes: Record<string, Note[]>; // chat messages, stored on this device only (no chat backend yet)
-  addNote: (meetupId: string, text: string) => void;
   toast: string | null;
   showToast: (text: string) => void;
 };
 
 const Ctx = createContext<Store | null>(null);
-const NOTES_KEY = "go-chat-notes-v1";
 
 // Order of attempts: saved token -> Telegram initData -> test login (browser only).
 async function authenticate(): Promise<Profile> {
@@ -62,7 +58,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [auth, setAuth] = useState<Auth>({ status: "loading" });
   const [mine, setMine] = useState<Meetup[] | null>(null);
   const [readyFilter, setReadyFilter] = useState<ActivityId | "all">("all");
-  const [notes, setNotes] = useState<Record<string, Note[]>>({});
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -102,24 +97,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return () => setUnauthorizedHandler(null);
   }, [boot]);
 
-  // Chat notes live in localStorage; loaded after mount because the server cannot read it.
-  /* eslint-disable react-hooks/set-state-in-effect -- reading localStorage is only possible after mount */
-  useEffect(() => {
-    try {
-      setNotes(JSON.parse(localStorage.getItem(NOTES_KEY) ?? "{}"));
-    } catch {}
-  }, []);
-  /* eslint-enable react-hooks/set-state-in-effect */
-
-  const addNote = useCallback((meetupId: string, text: string) => {
-    const at = new Date().toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
-    setNotes((all) => {
-      const next = { ...all, [meetupId]: [...(all[meetupId] ?? []), { id: crypto.randomUUID(), text, at }] };
-      localStorage.setItem(NOTES_KEY, JSON.stringify(next));
-      return next;
-    });
-  }, []);
-
   const showToast = useCallback((text: string) => {
     setToast(text);
     clearTimeout(toastTimer.current);
@@ -130,8 +107,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const setMe = useCallback((me: Profile) => setAuth({ status: "ready", me }), []);
 
   const value = useMemo<Store>(
-    () => ({ auth, retryAuth, setMe, mine, refreshMine, upcoming, readyFilter, setReadyFilter, notes, addNote, toast, showToast }),
-    [auth, retryAuth, setMe, mine, refreshMine, upcoming, readyFilter, setReadyFilter, notes, addNote, toast, showToast],
+    () => ({ auth, retryAuth, setMe, mine, refreshMine, upcoming, readyFilter, setReadyFilter, toast, showToast }),
+    [auth, retryAuth, setMe, mine, refreshMine, upcoming, readyFilter, setReadyFilter, toast, showToast],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
