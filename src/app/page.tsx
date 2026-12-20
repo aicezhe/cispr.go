@@ -33,7 +33,8 @@ export default function Home() {
   return (
     <div className="pb-28">
       <div className="flex items-center justify-between px-5 pt-3">
-        <span className="font-serif text-2xl italic text-gold">go</span>
+        {/* eslint-disable-next-line @next/next/no-img-element -- small static logo */}
+        <img src="/parma-skyline.png" alt="Парма" width={64} height={36} className="h-9 w-auto" />
         <span className="flex items-center gap-1.5 rounded-full border border-line bg-cream px-3 py-1.5 text-xs">
           <Icon name="pin" size={14} className="text-gold" /> Парма
         </span>
