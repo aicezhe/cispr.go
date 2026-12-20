@@ -107,9 +107,12 @@ export function PhoneShell({ children }: { children: React.ReactNode }) {
         )}
 
         {toast && (
-          <div className="toast-in pointer-events-none absolute left-1/2 top-[calc(env(safe-area-inset-top)+1rem)] z-50 flex max-w-[90%] items-center gap-2 rounded-full bg-navy px-4 py-2.5 text-sm text-cream shadow-lg">
-            <Icon name="check" size={16} className="shrink-0 text-gold" />
-            <span className="truncate">{toast}</span>
+          // The wrapper spans the app column and centres the pill, so a long text can never run past the frame
+          <div className="pointer-events-none absolute inset-x-0 top-[calc(env(safe-area-inset-top)+1rem)] z-50 flex justify-center px-4">
+            <div className="toast-in flex min-w-0 max-w-full items-center gap-2 rounded-full bg-navy px-4 py-2.5 text-sm text-cream shadow-lg">
+              <Icon name="check" size={16} className="shrink-0 text-gold" />
+              <span className="min-w-0 truncate">{toast}</span>
+            </div>
           </div>
         )}
 
