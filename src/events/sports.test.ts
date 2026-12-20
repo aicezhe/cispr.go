@@ -58,22 +58,22 @@ const card = (p: Partial<SportData> & { name: string; suggested_by?: string | nu
 
 // ---------------------------------------------------------------- files (offline)
 const count = (city: string, f: (v: SportData) => boolean = () => true) => file(city).venues.filter(f).length;
-test("data/sports_<city>.json: valid, only the allowed fields, Parma 11 / Milano 33 / Bologna 21, no events", () => {
+test("data/sports_<city>.json: valid, only the allowed fields, Parma 13 / Milano 33 / Bologna 21, no events", () => {
   const counts: Record<string, number> = {};
   for (const f of loadSportFiles(DATA)) {
     assert.deepEqual(validateSportFile(f), [], f.city);
     counts[f.city] = f.venues.length;
     for (const v of f.venues) assert.deepEqual(Object.keys(v).sort(), v.members_only ? ["address", "kind_detail", "members_only", "name", "outside_city", "source_note", "website"] : ["address", "kind_detail", "name", "outside_city", "source_note", "website"]);
   }
-  assert.deepEqual(counts, { bologna: 21, milano: 33, parma: 11 });
+  assert.deepEqual(counts, { bologna: 21, milano: 33, parma: 13 });
   const kinds = (city: string) => Object.fromEntries(Object.entries(file(city).venues.reduce<Record<string, number>>((m, v) => ((m[v.kind_detail!] = (m[v.kind_detail!] ?? 0) + 1), m), {})).sort());
   console.log("kinds:", JSON.stringify({ parma: kinds("parma"), milano: kinds("milano"), bologna: kinds("bologna") }));
-  assert.deepEqual(kinds("parma"), { bowling: 1, climbing: 1, martial_arts: 3, swimming: 1, tennis: 2, university_cus: 1, yoga_pilates: 2 });
+  assert.deepEqual(kinds("parma"), { bowling: 1, climbing: 1, dance: 2, martial_arts: 3, swimming: 1, tennis: 2, university_cus: 1, yoga_pilates: 2 });
   assert.deepEqual(kinds("milano"), { billiards: 2, climbing: 4, dance: 5, martial_arts: 4, padel: 1, run_club: 4, swimming: 6, team: 1, tennis: 2, university_cus: 2, yoga_pilates: 2 });
   assert.deepEqual(kinds("bologna"), { bowling: 2, climbing: 3, dance: 1, facility: 1, martial_arts: 3, run_club: 1, squash: 1, swimming: 1, team: 1, tennis: 3, university_cus: 1, yoga_pilates: 3 });
   const all = ["parma", "milano", "bologna"].flatMap((c) => file(c).venues.map((v) => ({ ...v, city: c })));
   assert.ok(all.every((v) => v.website === null && SPORT_KINDS.includes(v.kind_detail as any)));
-  assert.deepEqual(["parma", "milano", "bologna"].map((c) => count(c, (v) => v.address === null)), [5, 12, 8]);
+  assert.deepEqual(["parma", "milano", "bologna"].map((c) => count(c, (v) => v.address === null)), [6, 12, 8]);
   assert.deepEqual(all.filter((v) => v.outside_city).map((v) => v.name).sort(), ["ABC Studios Milano", "Bowling San Lazzaro", "Reno Bowling Casalecchio"]);
   assert.deepEqual(all.filter((v) => v.members_only).map((v) => v.name), ["Tennis Club Milano Alberto Bonacossa"]);
   assert.match(file("milano").venues.find((v) => v.name.startsWith("Tennis Club Milano"))!.source_note, /members only \(to be verified\)/);
@@ -91,14 +91,14 @@ test("data/sports_<city>.json: valid, only the allowed fields, Parma 11 / Milano
 test("seed: creates per city, is idempotent, never erases with a null, and a name clash with another venue type is reported", { skip }, async () => {
   await reset();
   const r = await seedAllSports(h.db, DATA);
-  assert.deepEqual(Object.fromEntries(Object.entries(r).map(([c, x]) => [c, x.created])), { bologna: 21, milano: 33, parma: 11 });
+  assert.deepEqual(Object.fromEntries(Object.entries(r).map(([c, x]) => [c, x.created])), { bologna: 21, milano: 33, parma: 13 });
   const rows = (await h.db.query("SELECT city, count(*)::int n FROM venues WHERE type = 'sport' GROUP BY city ORDER BY city")).rows;
-  assert.deepEqual(rows, [{ city: "bologna", n: 21 }, { city: "milano", n: 33 }, { city: "parma", n: 11 }]);
+  assert.deepEqual(rows, [{ city: "bologna", n: 21 }, { city: "milano", n: 33 }, { city: "parma", n: 13 }]);
   assert.equal((await h.db.query("SELECT count(*)::int n FROM venues WHERE type = 'sport' AND source_note IS NULL")).rows[0].n, 0);
   assert.deepEqual((await h.db.query("SELECT name, city FROM venues WHERE type = 'sport' AND outside_city ORDER BY name")).rows.map((x) => x.name), ["ABC Studios Milano", "Bowling San Lazzaro", "Reno Bowling Casalecchio"]);
   assert.deepEqual((await h.db.query("SELECT name FROM venues WHERE type = 'sport' AND members_only")).rows.map((x) => x.name), ["Tennis Club Milano Alberto Bonacossa"]);
   const again = await seedAllSports(h.db, DATA);
-  assert.deepEqual(Object.values(again).map((x) => [x.created, x.updated, x.unchanged]), [[0, 0, 21], [0, 0, 33], [0, 0, 11]], "second run changes nothing");
+  assert.deepEqual(Object.values(again).map((x) => [x.created, x.updated, x.unchanged]), [[0, 0, 21], [0, 0, 33], [0, 0, 13]], "second run changes nothing");
   // an address arrives later; a null in the file never erases it
   await seedSports(h.db, { city: "parma", venues: [sp("La Raquette", { kind_detail: "tennis", address: "Via Prova 1" })] });
   assert.equal((await h.db.query("SELECT address FROM venues WHERE name = 'La Raquette'")).rows[0].address, "Via Prova 1");
@@ -184,8 +184,8 @@ test("Parma and Bologna: groups, «Другое» only where it has places, null
   await seedAllSports(h.db, DATA);
   const p = bot(1);
   await toSport(p, "parma"); await p.press("f:g:pl");
-  assert.match(p.text(), /Мест: 11/);
-  assert.deepEqual(p.labels().slice(0, 6), ["🎓 Университетский спорт (CUS) · 1", "🧗 Скалодромы · 1", "🎾 Теннис, падел и сквош · 2", "🎱 Бильярд и боулинг · 1", "🥋 Единоборства · 3", "🏊 Плавание · 1"]);
+  assert.match(p.text(), /Мест: 13/);
+  assert.deepEqual(p.labels().slice(0, 6), ["🎓 Университетский спорт (CUS) · 1", "🧗 Скалодромы · 1", "🎾 Теннис, падел и сквош · 2", "💃 Танцы · 2", "🎱 Бильярд и боулинг · 1", "🥋 Единоборства · 3"]);
   assert.ok(!p.labels().some((l: string) => l.startsWith("📍 Другое")), "no «Другое» in Parma");
   await p.press("f:g:cus");
   assert.match(p.text(), /🎓 <b>CUS Parma<\/b>\nуниверситетский спорт \(CUS\)\n🗺/);
