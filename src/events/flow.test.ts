@@ -127,7 +127,7 @@ test("back keeps the other choices: day / type / city", { skip }, async () => {
   assert.match(b.text(), /Милане/);
 });
 
-test("saved city only reorders the city buttons; nothing is auto-selected; /forget deletes it", { skip }, async () => {
+test("saved city only reorders the city buttons; nothing is auto-selected", { skip }, async () => {
   await reset();
   const b = bot(5);
   await b.say("/events");
@@ -140,12 +140,7 @@ test("saved city only reorders the city buttons; nothing is auto-selected; /forg
   await b.press("f:c:bologna");
   await b.say("/events");
   assert.deepEqual(b.labels(), ["Болонья", "Парма", "Милан"]);
-  await b.say("/forget");
-  assert.equal(await getPrefCity(h.db, 5), null);
-  assert.match(b.text(), /удалён/);
-  await b.say("/events");
-  assert.deepEqual(b.labels(), ["Парма", "Милан", "Болонья"]);
-  assert.equal((await h.db.query("SELECT count(*)::int n FROM bot_user_prefs")).rows[0].n, 0);
+  assert.equal(await getPrefCity(h.db, 5), "bologna");
 });
 
 test("shortcuts /today /tomorrow /weekend: city asked, then straight to the type step", { skip }, async () => {

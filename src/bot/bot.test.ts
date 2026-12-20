@@ -18,7 +18,7 @@ test("every registered command has a handler in the webhook code", () => {
 test("the handler lists match the real parsers (no stale entries, no missing ones)", () => {
   for (const name of PUBLIC_COMMANDS_HANDLED) {
     const p = parseMessage(`/${name}`, ctx);
-    assert.ok(p.action === "answer" || p.action === "flow" || p.action === "forget" || (p.action === "help" && !p.unknown), `/${name} must be a known command`);
+    assert.ok(p.action === "answer" || p.action === "flow" || (p.action === "help" && !p.unknown), `/${name} must be a known command`);
   }
   const p = parseMessage("/definitely_not_a_command", ctx);
   assert.deepEqual(p, { action: "help", unknown: true });
@@ -39,7 +39,7 @@ test("scope separation: default scope has public commands only, the admin chat h
   assert.deepEqual(names(adm), ["events", "suggest", "myevents", "help", "stats", "sources", "venues", "venue", "pending", "suggested", "trust", "untrust", "ban", "unban", "preview", "addevent", "cancel"]);
   assert.ok((adm.body.commands as unknown[]).length <= 100);
   for (const a of ["stats", "sources", "venues", "venue", "pending", "suggested", "trust", "untrust", "ban", "unban", "preview", "addevent", "cancel"]) assert.ok(!names(def).includes(a));
-  for (const hidden of ["start", "today", "tomorrow", "weekend", "forget"]) assert.ok(!names(def).includes(hidden) && !names(adm).includes(hidden), hidden); // hidden stays hidden
+  for (const hidden of ["start", "today", "tomorrow", "weekend"]) assert.ok(!names(def).includes(hidden) && !names(adm).includes(hidden), hidden); // hidden stays hidden
   for (const d of ["describe", "redescribe", "describe_info", "priceinfo", "reprice", "addvenue"]) assert.ok(!names(def).includes(d) && !names(adm).includes(d)); // admin_hidden: in no menu
 });
 

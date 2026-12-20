@@ -19,7 +19,6 @@ export const COMMANDS: CommandDef[] = [
   { name: "today", description: "События сегодня", kind: "hidden" },
   { name: "tomorrow", description: "События завтра", kind: "hidden" },
   { name: "weekend", description: "События на выходных", kind: "hidden" },
-  { name: "forget", description: "Забыть выбранный город", kind: "hidden" },
   { name: "start", description: "Приветствие и справка", kind: "hidden" },
   // admin chat only
   { name: "stats", description: "Статистика использования: /stats today|7d|30d|all (админ)", kind: "admin" },

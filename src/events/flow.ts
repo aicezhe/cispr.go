@@ -41,7 +41,6 @@ export async function getPrefCity(q: Queryable, userId: number): Promise<City | 
 }
 export const savePrefCity = (q: Queryable, userId: number, city: City) =>
   q.query("INSERT INTO bot_user_prefs (telegram_id, city) VALUES ($1, $2) ON CONFLICT (telegram_id) DO UPDATE SET city = EXCLUDED.city, updated_at = now()", [userId, city]);
-export const forgetPrefs = (q: Queryable, userId: number) => q.query("DELETE FROM bot_user_prefs WHERE telegram_id = $1", [userId]);
 
 // ---- screens
 const back = (to: "c" | "d" | "t", text: string): Button[] => [{ text, callback_data: `f:b:${to}` }];
@@ -259,7 +258,7 @@ export async function handleFlowCallback(cb: Cb, c: Ctx): Promise<void> {
   await show(c, chat, mid, st, cb.from.id);
 }
 
-// ---- messages: /events, /today /tomorrow /weekend, free text, /forget, help
+// ---- messages: /events, /today /tomorrow /weekend, free text, help
 export async function handlePublic(u: PublicUpdate, c: Ctx): Promise<void> {
   const now = nowOf(c);
   const today = romeDate(now);
@@ -274,10 +273,6 @@ export async function handlePublic(u: PublicUpdate, c: Ctx): Promise<void> {
   const parsed = parseMessage(m.text, ctx);
   if (parsed.action === "ignore" || parsed.action === "flow") return; // /suggest and /myevents are routed by handleUpdate
   if (!(await allowQuery(c.db, m.from.id, now))) return; // silent above 10 a minute
-  if (parsed.action === "forget") {
-    await forgetPrefs(c.db, m.from.id);
-    return void (await sendMessage(m.chat.id, "Готово: сохранённый город удалён.", undefined, c.env, c.f));
-  }
   if (parsed.action === "help") {
     if (/^\/start\b/i.test(m.text)) await logUsage(c.db, m.from.id, "bot_start");
     return void (await sendMessage(m.chat.id, esc(HELP_TEXT), [[{ text: "Найти события", callback_data: "f:new" }]], c.env, c.f));
