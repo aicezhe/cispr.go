@@ -27,6 +27,11 @@ async function call<T>(method: string, body: unknown): Promise<BotResult<T>> {
 // The exact description texts are not guaranteed by the docs, so the HTTP code decides.
 export const isUnreachable = (r: { code: number; description: string }) => r.code === 403 || (r.code === 400 && /chat not found|user_id_invalid|peer_id_invalid/i.test(r.description));
 
+// A plain text message, no button.
+export function sendText(chatId: number, text: string) {
+  return call<{ message_id: number }>("sendMessage", { chat_id: chatId, text, link_preview_options: { is_disabled: true } });
+}
+
 export function sendInvite(chatId: number, text: string, link: string) {
   return call<{ message_id: number }>("sendMessage", {
     chat_id: chatId,

@@ -1,8 +1,14 @@
+"use client";
+
+import { useState } from "react";
 import Link from "next/link";
 import { Meetup, activityLabel, formatWhen, isUpcoming, meetupPlace, meetupTitle, statusLabel } from "@/lib/data";
 import { revealProps } from "@/lib/motion";
+import { api, ApiError } from "@/lib/api";
+import { useStore } from "@/lib/store";
+import { haptic } from "@/lib/telegram";
 import { Icon } from "./Icon";
-import { AvatarStack, Pill } from "./ui";
+import { AvatarStack, Button, Pill, Sheet } from "./ui";
 
 // mode "ready": a meetup from the catalogue of open meetups (shows the organiser and joined/max).
 // mode "mine": one of my own meetups (shows my role and the status instead).
@@ -10,7 +16,26 @@ export function MeetupCard({ meetup: m, mode = "ready", index }: { meetup: Meetu
   const reveal = index === undefined ? { className: "", style: {} } : revealProps(index);
   const taken = m.participants.length + m.invitesCount;
   const past = !isUpcoming(m);
-  return (
+  const { refreshMine, showToast } = useStore();
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const deletable = mode === "mine" && m.isCreator;
+  const remove = async () => {
+    setBusy(true);
+    try {
+      await api(`/api/meetups/${m.id}`, { method: "DELETE" });
+      haptic("success");
+      showToast("Встреча удалена");
+      setConfirm(false);
+      await refreshMine();
+    } catch (e) {
+      haptic("error");
+      showToast(e instanceof ApiError ? e.message : "Не получилось удалить");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const card = (
     <Link
       href={`/meetups/${m.id}`}
       className={`press block rounded-3xl border border-line bg-cream p-5 ${past && mode === "mine" ? "opacity-75" : ""} ${reveal.className}`}
@@ -40,7 +65,7 @@ export function MeetupCard({ meetup: m, mode = "ready", index }: { meetup: Meetu
         </p>
       </div>
       <div className="mt-4 flex items-center justify-between border-t border-line pt-4">
-        <AvatarStack people={m.participants} extra={m.invitesCount} />
+        <span className={deletable ? "pl-9" : ""}><AvatarStack people={m.participants} extra={m.invitesCount} /></span>
         <span className="text-right text-xs text-muted">
           {mode === "ready" && <span className="block">Организатор: {m.creator.firstName}</span>}
           {mode === "mine" && <span className="block text-gold">{m.isCreator ? "Вы организатор" : "Вы участник"}</span>}
@@ -50,5 +75,21 @@ export function MeetupCard({ meetup: m, mode = "ready", index }: { meetup: Meetu
         </span>
       </div>
     </Link>
+  );
+  if (!deletable) return card;
+  return (
+    <div className="relative">
+      {card}
+      <button onClick={() => setConfirm(true)} aria-label="Удалить встречу" className="press absolute bottom-3 left-3 flex h-8 w-8 items-center justify-center rounded-full text-muted">
+        <Icon name="trash" size={16} />
+      </button>
+      <Sheet open={confirm} onClose={() => setConfirm(false)} title="Удалить встречу?">
+        <p className="mb-6 mt-2 text-sm leading-relaxed text-muted">Встреча исчезнет совсем, вернуть её нельзя.{!past && m.participants.length > 1 ? " Остальные участники получат уведомление." : ""}</p>
+        <div className="space-y-2">
+          <Button onClick={remove} busy={busy}>Да, удалить</Button>
+          <Button variant="ghost" onClick={() => setConfirm(false)}>Не удалять</Button>
+        </div>
+      </Sheet>
+    </div>
   );
 }

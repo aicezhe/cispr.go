@@ -8,7 +8,7 @@ import { logUsageForProfile } from "../analytics/usage.ts";
 import { activityLabel, formatWhen, isUpcoming, meetupTitle, seatsFree, type Meetup, type Person } from "@/lib/data";
 import { invitationText } from "@/lib/meetupText";
 import { requireEnv } from "./auth";
-import { isUnreachable, savePreparedInvite, sendInvite } from "./bot";
+import { isUnreachable, savePreparedInvite, sendInvite, sendText } from "./bot";
 import { HttpError } from "./http";
 import { getMeetup } from "./meetups";
 
@@ -122,4 +122,9 @@ export async function declineInvitation(viewerId: string, meetupId: string): Pro
 export async function notifyCancelled(m: Meetup, telegramIds: number[]): Promise<void> {
   const text = `Встреча отменена организатором: ${meetupTitle(m)}, ${formatWhen(m.scheduledAt)}, ${m.place.name}.`;
   await Promise.all(telegramIds.map((id) => sendInvite(id, text, inviteLink(m.id)).catch(() => undefined)));
+}
+
+export async function notifyDeleted(m: Meetup, telegramIds: number[]): Promise<void> {
+  const text = `Встреча удалена организатором: ${meetupTitle(m)}, ${formatWhen(m.scheduledAt)}, ${m.place.name}.`;
+  await Promise.all(telegramIds.map((id) => sendText(id, text).catch(() => undefined)));
 }

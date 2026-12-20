@@ -270,3 +270,22 @@ export async function cancelMeetup(viewerId: string, meetupId: string): Promise<
     return { telegramIds: who.rows.map((r) => Number(r.telegram_id)) };
   });
 }
+
+// The organizer deletes a meetup for good (any state). Participants of a meetup that was still going to happen are returned so they can be told.
+export async function deleteMeetup(viewerId: string, meetupId: string): Promise<{ telegramIds: number[]; title: string }> {
+  return inTransaction(async (db) => {
+    const { rows } = await db.query<{ creator_id: string; status: MeetupStatus; scheduled_at: Date; title: string | null; activity_type: ActivityId }>(
+      "SELECT creator_id, status, scheduled_at, title, activity_type FROM meetups WHERE id = $1 FOR UPDATE", [meetupId]);
+    const m = rows[0];
+    if (!m) throw new HttpError(404, "Встреча не найдена");
+    if (m.creator_id !== viewerId) throw new HttpError(403, "Удалить встречу может только организатор");
+    const live = (m.status === "open" || m.status === "full") && m.scheduled_at.getTime() > Date.now();
+    const who = live
+      ? await db.query<{ telegram_id: string }>(
+          `SELECT p.telegram_id FROM meetup_participants mp JOIN profiles p ON p.id = mp.profile_id
+            WHERE mp.meetup_id = $1 AND mp.status = 'joined' AND mp.profile_id <> $2 AND p.can_receive_bot_messages AND p.telegram_id > 0`, [meetupId, viewerId])
+      : { rows: [] as { telegram_id: string }[] };
+    await db.query("DELETE FROM meetups WHERE id = $1", [meetupId]); // participants, invites and invitations go with it (ON DELETE CASCADE)
+    return { telegramIds: who.rows.map((r) => Number(r.telegram_id)), title: m.title ?? "" };
+  });
+}

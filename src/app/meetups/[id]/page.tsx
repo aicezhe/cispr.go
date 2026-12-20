@@ -2,6 +2,7 @@
 
 import { use, useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Meetup, activityLabel, formatWhen, isUpcoming, meetupPlace, meetupTitle, seatsFree, seatsTaken } from "@/lib/data";
 import { api, useApi, ApiError } from "@/lib/api";
 import { useStore } from "@/lib/store";
@@ -18,6 +19,8 @@ export default function MeetupPage({ params }: { params: Promise<{ id: string }>
   const [busy, setBusy] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const router = useRouter();
   const [inviteOpen, setInviteOpen] = useState(false);
 
   // After "Опубликовать" with the invite switch on, the create flow lands here with ?invite=1: open the sheet once.
@@ -91,6 +94,21 @@ export default function MeetupPage({ params }: { params: Promise<{ id: string }>
     }
   };
 
+  const remove = async () => {
+    setBusy(true);
+    try {
+      await api(`/api/meetups/${m.id}`, { method: "DELETE" });
+      haptic("success");
+      showToast("Встреча удалена");
+      await refreshMine();
+      router.replace("/my");
+    } catch (e) {
+      haptic("error");
+      showToast(e instanceof ApiError ? e.message : "Не получилось удалить");
+      setBusy(false);
+    }
+  };
+
   const decline = async () => {
     setBusy(true);
     try {
@@ -109,7 +127,13 @@ export default function MeetupPage({ params }: { params: Promise<{ id: string }>
 
   return (
     <div className="flex flex-1 flex-col">
-      <Header />
+      <Header
+        right={m.isCreator ? (
+          <button onClick={() => setConfirmDelete(true)} aria-label="Удалить встречу" className="press flex h-10 w-10 items-center justify-center rounded-full text-muted">
+            <Icon name="trash" size={20} />
+          </button>
+        ) : undefined}
+      />
       <div className="flex-1 px-5 pb-6">
         <span className="flex items-center gap-2 text-[11px] uppercase tracking-[0.14em] text-gold">
           <Icon name={m.activityType} size={18} /> {activityLabel(m.activityType)}
@@ -212,6 +236,16 @@ export default function MeetupPage({ params }: { params: Promise<{ id: string }>
       )}
 
       {canInvite && <InviteSheet meetup={m} open={inviteOpen} onClose={() => setInviteOpen(false)} />}
+
+      <Sheet open={confirmDelete} onClose={() => setConfirmDelete(false)} title="Удалить встречу?">
+        <p className="mb-6 mt-2 text-sm leading-relaxed text-muted">
+          Встреча исчезнет совсем, вернуть её нельзя.{m.participants.length > 1 && !closed ? " Остальные участники получат уведомление." : ""}
+        </p>
+        <div className="space-y-2">
+          <Button onClick={remove} busy={busy}>Да, удалить</Button>
+          <Button variant="ghost" onClick={() => setConfirmDelete(false)}>Не удалять</Button>
+        </div>
+      </Sheet>
 
       <Sheet open={confirmCancel} onClose={() => setConfirmCancel(false)} title="Отменить встречу?">
         <p className="mb-6 mt-2 text-sm leading-relaxed text-muted">
