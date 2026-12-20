@@ -1,18 +1,18 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { ApiError, api, getToken, setToken, setUnauthorizedHandler } from "./api";
+import { ApiError, api, getToken, setGateHandler, setToken, setUnauthorizedHandler } from "./api";
 import { ActivityId, Meetup, Profile, isUpcoming } from "./data";
 import { setupTelegram, tg } from "./telegram";
 
 // Global client state, via React Context (no library needed for this size):
 //  - auth: who is signed in
-//  - mine: every meetup I created or joined, past and future (home, "Встречи" tab, chats)
+//  - mine: every meetup I created or joined, past and future (home, "Встречи" tab)
 //  - readyFilter: the type chip chosen on "Готовые встречи", kept while you open a meetup and come back
 //  - toast
 // Everything else (places, meetup lists) is fetched per screen with useApi.
 
-export type Auth = { status: "loading" } | { status: "ready"; me: Profile } | { status: "error"; message: string };
+export type Auth = { status: "loading" } | { status: "ready"; me: Profile } | { status: "error"; message: string } | { status: "gate"; url: string };
 
 type Store = {
   auth: Auth;
@@ -75,7 +75,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setAuth({ status: "ready", me });
       void refreshMine();
     } catch (e) {
-      setAuth({ status: "error", message: e instanceof Error ? e.message : "Не удалось войти" });
+      if (e instanceof ApiError && e.code === "subscribe_required") setAuth({ status: "gate", url: e.url ?? "" });
+      else setAuth({ status: "error", message: e instanceof Error ? e.message : "Не удалось войти" });
     }
   }, [refreshMine]);
 
@@ -94,7 +95,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setAuth({ status: "loading" });
       void boot();
     });
-    return () => setUnauthorizedHandler(null);
+    setGateHandler((url) => setAuth({ status: "gate", url }));
+    return () => {
+      setUnauthorizedHandler(null);
+      setGateHandler(null);
+    };
   }, [boot]);
 
   const showToast = useCallback((text: string) => {

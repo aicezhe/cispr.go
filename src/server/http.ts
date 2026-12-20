@@ -1,11 +1,13 @@
 // Small helpers shared by all route handlers.
 
 export class HttpError extends Error {
-  constructor(
-    public status: number,
-    message: string,
-  ) {
+  status: number;
+  extra?: Record<string, unknown>; // e.g. { code: "subscribe_required", url } for the UI
+  // plain fields instead of constructor parameter properties: this file is also loaded by node's type stripping in tests
+  constructor(status: number, message: string, extra?: Record<string, unknown>) {
     super(message);
+    this.status = status;
+    this.extra = extra;
   }
 }
 
@@ -19,7 +21,7 @@ export function handle(fn: (req: Request, ctx: Ctx) => Promise<unknown>) {
       const out = await fn(req, ctx);
       return out instanceof Response ? out : Response.json(out);
     } catch (e) {
-      if (e instanceof HttpError) return Response.json({ error: e.message }, { status: e.status });
+      if (e instanceof HttpError) return Response.json({ ...e.extra, error: e.message }, { status: e.status });
       console.error(e);
       return Response.json({ error: "Что-то пошло не так. Попробуйте ещё раз." }, { status: 500 });
     }

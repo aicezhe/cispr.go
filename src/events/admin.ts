@@ -1,4 +1,5 @@
 // Admin bot: /sources, /preview, /addevent (guided), and the Включить/Отклонить buttons. Only ADMIN_TELEGRAM_ID is served.
+import { gateBlocks } from "../gate/botGate.ts";
 import type { Env } from "./types.ts";
 import type { Db } from "./db.ts";
 import { getState, inTx, setState } from "./db.ts";
@@ -206,6 +207,8 @@ export const ADMIN_COMMANDS_HANDLED = ["/sources", "/venues", "/venue", "/addven
 
 // Entry point of the webhook: every handler runs inside the guard (answer the callback, log, "Что-то пошло не так" + [Назад]).
 export async function handleUpdate(u: Update, c: Ctx): Promise<void> {
+  // the channel gate (off unless GATE_CHANNEL is set): a non-subscriber is answered there and goes no further
+  if (await gateBlocks(u, c, (u2) => handleUpdate(u2 as Update, c))) return;
   if (u.callback_query) return guardedCallback(u.callback_query, c, (c2) => dispatchUpdate(u, { ...c, f: c2.f }));
   if (u.message) return guardedMessage(u.message, c, () => dispatchUpdate(u, c));
 }

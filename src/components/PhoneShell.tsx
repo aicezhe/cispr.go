@@ -38,6 +38,26 @@ function SignInError({ message, onRetry }: { message: string; onRetry: () => voi
   );
 }
 
+// The channel gate: the server says the user is not subscribed. «Проверить снова» signs in again (the server asks Telegram once more).
+function GateScreen({ url, onCheck }: { url: string; onCheck: () => void }) {
+  const open = () => {
+    const app = tg();
+    if (!url) return;
+    if (app?.openTelegramLink) app.openTelegramLink(url);
+    else window.open(url, "_blank", "noopener");
+  };
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center px-10 text-center">
+      <span className="font-serif text-5xl italic text-gold">go</span>
+      <p className="mb-8 mt-6 text-sm leading-relaxed text-muted">Чтобы пользоваться приложением, подпишитесь на наш канал. Потом нажмите «Проверить снова».</p>
+      <div className="w-full max-w-[220px] space-y-2">
+        {url && <Button onClick={open}>📣 Подписаться</Button>}
+        <Button variant="ghost" onClick={onCheck}>Проверить снова</Button>
+      </div>
+    </div>
+  );
+}
+
 // Telegram's native BackButton: shown on every screen that is not a tab, wired to the same back logic as the header arrow.
 function TelegramBackButton({ path }: { path: string }) {
   const goBack = useGoBack();
@@ -71,6 +91,7 @@ export function PhoneShell({ children }: { children: React.ReactNode }) {
         <main className="no-scrollbar relative flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain pt-[env(safe-area-inset-top)]">
           {auth.status === "loading" && <Splash />}
           {auth.status === "error" && <SignInError message={auth.message} onRetry={retryAuth} />}
+          {auth.status === "gate" && <GateScreen url={auth.url} onCheck={retryAuth} />}
           {auth.status === "ready" && children}
         </main>
 
@@ -80,7 +101,7 @@ export function PhoneShell({ children }: { children: React.ReactNode }) {
               {/* One gold bar for all tabs: it slides (translateX) instead of fading in and out per tab */}
               <span
                 aria-hidden
-                className="tab-indicator pointer-events-none absolute left-0 top-0 flex w-1/4 justify-center"
+                className="tab-indicator pointer-events-none absolute left-0 top-0 flex w-1/3 justify-center"
                 style={{ transform: `translate3d(${TABS.findIndex((t) => t.href === path) * 100}%, 0, 0)` }}
               >
                 <span className="h-[2px] w-9 bg-gold" />
