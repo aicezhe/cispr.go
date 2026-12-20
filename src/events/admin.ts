@@ -1,5 +1,7 @@
 // Admin bot: /sources, /preview, /addevent (guided), and the Включить/Отклонить buttons. Only ADMIN_TELEGRAM_ID is served.
-import { computeStats, formatStats, parsePeriod } from "../analytics/stats.ts";
+import { computeStats, computeTop, formatStats, formatTop, parsePeriod } from "../analytics/stats.ts";
+import { gateConfig } from "../gate/gate.ts";
+import { logUsage } from "../analytics/usage.ts";
 import { gateBlocks } from "../gate/botGate.ts";
 import type { Env } from "./types.ts";
 import type { Db } from "./db.ts";
@@ -210,8 +212,26 @@ export const ADMIN_COMMANDS_HANDLED = ["/sources", "/venues", "/venue", "/addven
 export async function handleUpdate(u: Update, c: Ctx): Promise<void> {
   // the channel gate (off unless GATE_CHANNEL is set): a non-subscriber is answered there and goes no further
   if (await gateBlocks(u, c, (u2) => handleUpdate(u2 as Update, c))) return;
+  await logBotTraffic(u, c);
   if (u.callback_query) return guardedCallback(u.callback_query, c, (c2) => dispatchUpdate(u, { ...c, f: c2.f }));
   if (u.message) return guardedMessage(u.message, c, () => dispatchUpdate(u, c));
+}
+
+// Counts only (docs/analytics.md): a private message (not an admin command), a button tap by its prefix ("f:g", never the full data).
+const USER_BUTTONS = ["f", "q", "sg", "my"]; // /events, old /events, /suggest, /myevents; moderation and source buttons are the admin's tools
+async function logBotTraffic(u: Update, c: Ctx): Promise<void> {
+  const m = u.message;
+  if (m?.from && !m.from.is_bot && (m.chat.type ?? "private") === "private") {
+    const cmd = (m.text ?? "").trim().split(/[\s@]/)[0];
+    if (isAdmin(c.env, m.from.id) && (ADMIN_COMMANDS_HANDLED as readonly string[]).includes(cmd)) return;
+    await logUsage(c.db, m.from.id, "bot_message");
+    return;
+  }
+  const cb = u.callback_query;
+  if (cb && !cb.from.is_bot && cb.data) {
+    const [ns, a] = cb.data.split(":");
+    if (USER_BUTTONS.includes(ns)) await logUsage(c.db, cb.from.id, "bot_callback", { kind: a ? `${ns}:${a}` : ns });
+  }
 }
 
 async function dispatchUpdate(u: Update, c: Ctx): Promise<void> {
@@ -268,9 +288,13 @@ async function dispatchUpdate(u: Update, c: Ctx): Promise<void> {
     return handlePublic(u as Parameters<typeof handlePublic>[0], c);
   }
   if (cmd === "/stats") {
-    const period = parsePeriod(text.split(/\s+/)[1]);
-    if (!period) return void (await sendMessage(chat, "Период: today, 7d, 30d или all. Например: /stats 30d", undefined, c.env, c.f));
-    return void (await sendMessage(chat, esc(formatStats(await computeStats(c.db, period, c.now ?? new Date()))), undefined, c.env, c.f));
+    const args = text.split(/\s+/).slice(1).map((x) => x.toLowerCase());
+    const top = args.includes("top");
+    const period = parsePeriod(args.find((x) => x !== "top"));
+    if (!period) return void (await sendMessage(chat, "Период / Period: today, 7d, 30d, all. /stats 30d · /stats top 7d", undefined, c.env, c.f));
+    const now = c.now ?? new Date();
+    const out = top ? formatTop(await computeTop(c.db, period, now)) : formatStats(await computeStats(c.db, period, now, { gate: gateConfig(c.env, now) !== null }));
+    return void (await sendMessage(chat, out, undefined, c.env, c.f));
   }
   if ((USER_ADMIN_COMMANDS as readonly string[]).includes(cmd)) return handleUserAdminCommand(cmd, text, chat, c);
   if ((CURATE_COMMANDS as readonly string[]).includes(cmd)) {

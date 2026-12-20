@@ -1,5 +1,6 @@
 // GET /api/admin/stats, kept free of Next imports so it can be tested. Every refusal is the same 404.
 import type { Queryable } from "../events/db.ts";
+import { gateConfig } from "../gate/gate.ts";
 import { validateInitData } from "../gate/initData.ts";
 import { computeStats, parsePeriod } from "./stats.ts";
 
@@ -15,7 +16,7 @@ export async function adminStatsResponse(req: Request, env: Record<string, strin
     if (String(user.id) !== admin) return notFound();
     const period = parsePeriod(new URL(req.url).searchParams.get("period"));
     if (!period) return Response.json({ error: "period: today, 7d, 30d or all" }, { status: 400 });
-    return Response.json(await computeStats(db, period, now), { headers: { "cache-control": "no-store" } });
+    return Response.json(await computeStats(db, period, now, { gate: gateConfig(env, now) !== null }), { headers: { "cache-control": "no-store" } });
   } catch {
     return notFound();
   }
