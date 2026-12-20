@@ -3,20 +3,21 @@
 import { isUpcoming } from "@/lib/data";
 import { useStore } from "@/lib/store";
 import { MeetupCard } from "@/components/MeetupCard";
+import { romeTodayKey } from "@/lib/time";
 import { Button, CardSkeleton, Empty } from "@/components/ui";
 
 // One list of everything I created or joined, split by time. Cancelled meetups count as past.
 export default function My() {
   const { mine, upcoming } = useStore();
+  const todayKey = romeTodayKey();
+  const dayKey = (iso: string) => romeTodayKey(new Date(iso).getTime());
+  const today = upcoming.filter((m) => dayKey(m.scheduledAt) === todayKey);
+  const later = upcoming.filter((m) => dayKey(m.scheduledAt) !== todayKey);
   const past = (mine ?? []).filter((m) => !isUpcoming(m)); // already newest first (the API sorts descending)
 
   return (
     <div className="pb-28">
-      <h1 className="px-5 pb-4 pt-5 font-serif text-3xl">Мои встречи</h1>
-      <div className="flex gap-2 px-5 pb-4">
-        <Button variant="ghost" href="/suggest">Предложить событие</Button>
-        <Button variant="ghost" href="/my/events">Мои события</Button>
-      </div>
+      <div className="pt-5" />
       {mine === null ? (
         <CardSkeleton count={2} />
       ) : mine.length === 0 ? (
@@ -33,13 +34,20 @@ export default function My() {
         />
       ) : (
         <>
-          <Section title="Предстоящие" count={upcoming.length} empty="Предстоящих встреч нет.">
-            {upcoming.map((m, i) => (
+          {today.length > 0 && (
+            <Section title="Мои встречи сегодня" count={today.length}>
+              {today.map((m, i) => (
+                <MeetupCard key={m.id} meetup={m} mode="mine" index={i} />
+              ))}
+            </Section>
+          )}
+          <Section title="Мои предстоящие встречи" count={later.length} empty="Предстоящих встреч нет.">
+            {later.map((m, i) => (
               <MeetupCard key={m.id} meetup={m} mode="mine" index={i} />
             ))}
           </Section>
           {past.length > 0 && (
-            <Section title="Прошедшие" count={past.length}>
+            <Section title="Мои прошедшие встречи" count={past.length}>
               {past.map((m, i) => (
                 <MeetupCard key={m.id} meetup={m} mode="mine" index={i} />
               ))}
