@@ -135,11 +135,11 @@ test("saved city only reorders the city buttons; nothing is auto-selected; /forg
   await b.press("f:c:milano");
   assert.equal(await getPrefCity(h.db, 5), "milano");
   await b.say("/events");
-  assert.deepEqual(b.labels(), ["· Милан", "Парма", "Болонья"]); // last used first, marked
+  assert.deepEqual(b.labels(), ["Милан", "Парма", "Болонья"]); // last used first
   assert.match(b.text(), /В каком городе/); // still asked
   await b.press("f:c:bologna");
   await b.say("/events");
-  assert.deepEqual(b.labels(), ["· Болонья", "Парма", "Милан"]);
+  assert.deepEqual(b.labels(), ["Болонья", "Парма", "Милан"]);
   await b.say("/forget");
   assert.equal(await getPrefCity(h.db, 5), null);
   assert.match(b.text(), /удалён/);

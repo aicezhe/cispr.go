@@ -75,7 +75,7 @@ export function screenFor(st: FlowState, pref: City | null, today: string): { vi
     return {
       view: "city",
       text: "В каком городе ищем?",
-      buttons: [order.map((c) => ({ text: c === pref ? `· ${CITY_NOMINATIVE[c]}` : CITY_NOMINATIVE[c], callback_data: `f:c:${c}` }))],
+      buttons: [order.map((c) => ({ text: CITY_NOMINATIVE[c], callback_data: `f:c:${c}` }))],
     };
   }
   if (!st.day) {
