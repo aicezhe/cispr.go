@@ -42,6 +42,8 @@ It applies every `.up.sql` file whose name is not yet in `go.schema_migrations`,
 | 4 | `0016_walk_venues` | type `walk`, walk kinds incl. church, columns `start_point`, `free` |
 | 5 | `0017_boardgame_venues` | type `boardgames`, kinds ludopub / ludoteca / association / library / shop |
 | 6 | `0018_sport_venues` | type `sport`, 14 sport kinds (university_cus … yoga_pilates) |
+| 7 | `0019_trip_activity_value` | Mini App: new meetup type `trip` (enum value only) |
+| 8 | `0020_trip_places` | Mini App: table `activity_trip` and the `places` view with it |
 
 Each file wraps itself in `BEGIN … COMMIT`, so a file either applies fully or not at all; the runner stops at the first failure and the files before it stay applied. Every file lists all earlier values in its CHECK constraints, so the final `venues_type_check` / `venues_kind_detail_check` contain the union of everything. If it prints `nothing to apply`, the rollout was already done.
 
@@ -58,7 +60,7 @@ npm run db:check
 - `go tables (…)` includes `schema_migrations`, `suggest_drafts`, `venues`, `events`, `app_state` and the `activity_*` tables.
 
 Then re-run step 1: the list must now end with
-`0012_club_venues, 0013_suggest_drafts, 0014_cafe_venues, 0015_cinema_venues, 0016_walk_venues, 0017_boardgame_venues, 0018_sport_venues`.
+`0012_club_venues, 0013_suggest_drafts, 0014_cafe_venues, 0015_cinema_venues, 0016_walk_venues, 0017_boardgame_venues, 0018_sport_venues, 0019_trip_activity_value, 0020_trip_places`.
 
 ## Step 5 — load the places (WRITE)
 
@@ -126,4 +128,6 @@ select conname, pg_get_constraintdef(oid) from pg_constraint where conrelid = 'g
 | 3 migrate | yes, one file at a time, **not always without loss** | `npm run db:rollback` undoes the **last** applied migration (by name) and its `schema_migrations` row; run it repeatedly to go further back. `0018`, `0017`, `0016`, `0015`, `0014` do not delete rows: their places are turned into `permanent_place` with `kind_detail` cleared (and 0014/0016 drop their extra columns, losing that data). `0012_club_venues` **deletes all club venues** and drops `kind_detail`, `members_only`, `aliases`. `0013_suggest_drafts` **drops `suggest_drafts` and the suggest columns of `events`** (pending user suggestions are lost). |
 | 5 seed | not automatic | the seed only inserts or fills in missing fields. Remove by type, for example `delete from go.venues where type = 'sport';` (**WRITE**; first `update go.events set venue_id = null where venue_id in (select id from go.venues where type = 'sport');` if any event points at them). After a `db:rollback` of 0018 the rows live on as `permanent_place`; re-seeding then skips them ("already a venue of type permanent_place"), so delete those rows first. |
 
-Safest order if something must be undone: roll back with `npm run db:rollback` newest-first (0018 → 0012), never edit `schema_migrations` by hand except for the rename in step 2.
+`0020` down **deletes all trip meetups** (with their participants and invites) and drops `activity_trip`; `0019` down does nothing (PostgreSQL cannot drop an enum value, the unused `trip` stays).
+
+Safest order if something must be undone: roll back with `npm run db:rollback` newest-first (0020 → 0012), never edit `schema_migrations` by hand except for the rename in step 2.

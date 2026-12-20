@@ -146,7 +146,7 @@ export default function Create() {
         {/* 2. Settings */}
         {step === 1 && activity && (
           <div className="space-y-6">
-            <Field label="Место встречи">
+            <Field label={activity === "trip" ? "Куда едем (город)" : "Место встречи"}>
               <input
                 value={place}
                 onChange={(e) => setPlace(e.target.value)}
@@ -157,7 +157,7 @@ export default function Create() {
                 }}
                 maxLength={MAX_PLACE_LENGTH}
                 enterKeyHint="done"
-                placeholder="Например: у входа в парк Дучи, кафе Pascucci"
+                placeholder={activity === "trip" ? "Например: Болонья, Верона, Флоренция" : "Например: у входа в парк Дучи, кафе Pascucci"}
                 className={`${inputCls} h-12`}
               />
             </Field>
@@ -209,7 +209,7 @@ export default function Create() {
           <div className="space-y-5">
             <div className="divide-y divide-line rounded-3xl border border-line bg-cream">
               <ReviewRow icon={activity} label="Тип" value={activityLabel(activity)} />
-              <ReviewRow icon="pin" label="Место встречи" value={placeName} />
+              <ReviewRow icon="pin" label={activity === "trip" ? "Куда едем" : "Место встречи"} value={placeName} />
               <ReviewRow icon="clock" label="Когда" value={iso ? formatWhen(iso) : ""} />
               <ReviewRow icon="users" label="Группа" value={peopleLabel(people)} />
               {title.trim() && <ReviewRow icon="calendar" label="Название" value={title.trim()} />}

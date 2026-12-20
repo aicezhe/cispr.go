@@ -38,6 +38,7 @@ const CUSTOM_PLACE_SQL: Record<ActivityId, string> = {
   sport: `INSERT INTO activity_sport (name, source, source_id, sport_kind) VALUES ($1, 'user', $2, 'other') RETURNING id`,
   board_games: `INSERT INTO activity_board_games (name, source, source_id) VALUES ($1, 'user', $2) RETURNING id`,
   club: `INSERT INTO activity_club (name, source, source_id) VALUES ($1, 'user', $2) RETURNING id`,
+  trip: `INSERT INTO activity_trip (name, source, source_id) VALUES ($1, 'user', $2) RETURNING id`,
 };
 
 async function createCustomPlace(db: PoolClient, type: ActivityId, name: string): Promise<string> {

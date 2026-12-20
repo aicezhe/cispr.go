@@ -3,9 +3,9 @@
 import { formatWhen } from "./time";
 import { displayPlace, titleOf } from "./meetupText";
 
-export type ActivityId = "theater" | "walk" | "cinema" | "cafe" | "sport" | "board_games" | "club";
+export type ActivityId = "theater" | "walk" | "cinema" | "cafe" | "sport" | "board_games" | "club" | "trip";
 
-// The same seven values as the activity_type enum in the database.
+// The same eight values as the activity_type enum in the database.
 export const ACTIVITIES: { id: ActivityId; label: string; hint: string }[] = [
   { id: "cafe", label: "Кафе", hint: "Поболтать за чашкой" },
   { id: "theater", label: "Театр и музеи", hint: "Спектакли и выставки" },
@@ -14,6 +14,7 @@ export const ACTIVITIES: { id: ActivityId; label: string; hint: string }[] = [
   { id: "board_games", label: "Настолки", hint: "Партия-другая" },
   { id: "sport", label: "Спорт", hint: "Движение в компании" },
   { id: "club", label: "Клуб", hint: "Музыка и танцы" },
+  { id: "trip", label: "Поездка в другой город", hint: "Съездим вместе" },
 ];
 
 export const activityLabel = (id: ActivityId) => ACTIVITIES.find((a) => a.id === id)!.label;

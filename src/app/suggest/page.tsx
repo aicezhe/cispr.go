@@ -130,7 +130,7 @@ export default function Suggest() {
         <div>
           <span className="mb-2 block text-[11px] uppercase tracking-wider text-muted">Тип события</span>
           <div className="flex flex-wrap gap-2">
-            {ACTIVITIES.map((a) => (
+            {ACTIVITIES.filter((a) => a.id !== "trip").map((a) => ( // a trip is a meetup, not an event for the afisha
               <Chip key={a.id} active={type === a.id} onClick={() => setType(a.id)}>{a.label}</Chip>
             ))}
           </div>

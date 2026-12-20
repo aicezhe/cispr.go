@@ -11,6 +11,7 @@ export const TYPE_PHRASE: Record<ActivityId, string> = {
   board_games: "поиграть в настолки",
   sport: "на спорт",
   club: "в клуб",
+  trip: "в поездку",
 };
 
 /** Line 1 of a meetup without a title of its own: the type phrase only, e.g. "Идём в кафе". */
