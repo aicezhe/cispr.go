@@ -32,7 +32,8 @@ const siteLine = (w: string | null) => (w && /^https:\/\//.test(w) ? link(w, "С
 const lines = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join("\n");
 
 type PlaceType = {
-  venueType: string;     // venues.type of the type's places
+  venueType: string | string[]; // venues.type of the type's places (several types can make one list)
+  kindColumn?: string;   // the venues column that holds the kind (default kind_detail; museums and theatres use their own type)
   emoji: string;         // the card's emoji when the place has no group of its own
   button: string;        // the extra button on the usual answer
   kinds: Record<string, string>; // kind_detail -> Russian name
@@ -70,6 +71,14 @@ export const PLACE_TYPES: Partial<Record<ActivityId, PlaceType>> = {
       return lines(`🎬 <b>${esc(p.name)}</b>`, kind && esc(kind), p.address && `📍 ${esc(p.address)}`, siteLine(p.website), mapLine(p, city), p.suggested_by && "👥 от участников");
     },
   },
+};
+
+// Museums, galleries, palaces and theatres of a city: one list, the kind is the venue's own type
+const THEATER_KIND_LABEL: Record<string, string> = { museum: "музей", university_museum: "университетский музей", gallery: "галерея", palace: "дворец", theatre: "театр", church: "церковь" };
+PLACE_TYPES.theater = {
+  venueType: ["museum", "university_museum", "gallery", "palace", "theatre", "church"], kindColumn: "type", emoji: "🎭", kinds: THEATER_KIND_LABEL, button: "🎭 Театры и музеи", title: "Театры и музеи", adminTitle: "Театры и музеи", back: "‹ К афише",
+  card: (p, city) => lines(`<b>${esc(p.name)}</b>`, p.kind_detail && esc(THEATER_KIND_LABEL[p.kind_detail] ?? p.kind_detail), p.address && esc(p.address), siteLine(p.website),
+    `<a href="${esc(mapUrl(p, city)).replace(/"/g, "&quot;")}">Карта</a>`, p.suggested_by && "от участников"),
 };
 
 PLACE_TYPES.club = {
@@ -122,12 +131,12 @@ export const isPlaceType = (type: string | null | undefined): type is ActivityId
 export async function loadPlaces(q: Queryable, city: City, type: ActivityId): Promise<Place[]> {
   const t = placeTypeOf(type);
   if (!t) return [];
-  const cols = ["id", "name", "address", "website", "kind_detail", "suggested_by", ...(t.extra ?? [])].join(", ");
-  return (await q.query(`SELECT ${cols} FROM venues WHERE city = $1 AND type = $2 ORDER BY ${t.order ?? "lower(name)"}`, [city, t.venueType])).rows;
+  const cols = ["id", "name", "address", "website", `${t.kindColumn ?? "kind_detail"} AS kind_detail`, "suggested_by", ...(t.extra ?? [])].join(", ");
+  return (await q.query(`SELECT ${cols} FROM venues WHERE city = $1 AND type = ANY($2::text[]) ORDER BY ${t.order ?? "lower(name)"}`, [city, [t.venueType].flat()])).rows;
 }
 export async function hasPlaces(q: Queryable, city: City, type: string | null | undefined): Promise<boolean> {
   const t = placeTypeOf(type);
-  return !!t && (await q.query("SELECT 1 FROM venues WHERE city = $1 AND type = $2 LIMIT 1", [city, t.venueType])).rows.length > 0;
+  return !!t && (await q.query("SELECT 1 FROM venues WHERE city = $1 AND type = ANY($2::text[]) LIMIT 1", [city, [t.venueType].flat()])).rows.length > 0;
 }
 /** The rows under the usual answer: the groups of the type's places right there (no extra step to «open the places»), or one button when the list is short. */
 export async function inlinePlaceRows(q: Queryable, city: City, type: string | null | undefined, env: Env = {}): Promise<Button[][]> {

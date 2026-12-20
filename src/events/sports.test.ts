@@ -73,7 +73,7 @@ test("data/sports_<city>.json: valid, only the allowed fields, Parma 13 / Milano
   assert.deepEqual(kinds("bologna"), { bowling: 2, climbing: 3, dance: 1, facility: 1, martial_arts: 3, run_club: 1, squash: 1, swimming: 1, team: 1, tennis: 3, university_cus: 1, yoga_pilates: 3 });
   const all = ["parma", "milano", "bologna"].flatMap((c) => file(c).venues.map((v) => ({ ...v, city: c })));
   assert.ok(all.every((v) => v.website === null && SPORT_KINDS.includes(v.kind_detail as any)));
-  assert.deepEqual(["parma", "milano", "bologna"].map((c) => count(c, (v) => v.address === null)), [6, 12, 8]);
+  assert.deepEqual(["parma", "milano", "bologna"].map((c) => count(c, (v) => v.address === null)), [5, 12, 8]);
   assert.deepEqual(all.filter((v) => v.outside_city).map((v) => v.name).sort(), ["ABC Studios Milano", "Bowling San Lazzaro", "Reno Bowling Casalecchio"]);
   assert.deepEqual(all.filter((v) => v.members_only).map((v) => v.name), ["Tennis Club Milano Alberto Bonacossa"]);
   assert.match(file("milano").venues.find((v) => v.name.startsWith("Tennis Club Milano"))!.source_note, /members only \(to be verified\)/);

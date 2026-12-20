@@ -16,7 +16,7 @@
     { "name": "Arci Bellezza", "address": "Via Giovanni Bellezza 16/A, 20136 Milano", "website": null, "kind_detail": "arci", "members_only": true, "outside_city": false },
     { "name": "La Scighera", "address": "Via Giuseppe Candiani 131, Milano", "website": null, "kind_detail": "arci", "members_only": true, "outside_city": false },
     { "name": "Blue Note Milano", "address": "Via Pietro Borsieri 37, 20159 Milano", "website": null, "kind_detail": "jazz", "members_only": false, "outside_city": false },
-    { "name": "Santeria Toscana 31", "address": null, "website": null, "kind_detail": "live", "members_only": false, "outside_city": false },
+    { "name": "Santeria Toscana 31", "address": "Viale Toscana 31, Milano", "website": null, "kind_detail": "live", "members_only": false, "outside_city": false },
     { "name": "Hollywood", "address": null, "website": null, "kind_detail": "disco", "members_only": false, "outside_city": false },
     { "name": "Apollo", "address": null, "website": null, "kind_detail": "disco", "members_only": false, "outside_city": false },
     { "name": "Super Club", "address": null, "website": null, "kind_detail": "disco", "members_only": false, "outside_city": false }

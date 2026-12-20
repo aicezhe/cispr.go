@@ -14,11 +14,11 @@ const file = (city: string): ClubFile => JSON.parse(readFileSync(new URL(`../../
 const parma = file("parma");
 
 // ---- pure ----------------------------------------------------------------------------------------
-test("clubs_parma.json is valid: 21 venues, 13 with an address, 8 without; flags as in the brief", () => {
+test("clubs_parma.json is valid: 21 venues, 15 with an address, 6 without; flags as in the brief", () => {
   assert.deepEqual(validateClubFile(parma), []);
   assert.equal(parma.venues.length, 21);
-  assert.equal(parma.venues.filter((v) => v.address).length, 13);
-  assert.equal(parma.venues.filter((v) => v.address === null).length, 8);
+  assert.equal(parma.venues.filter((v) => v.address).length, 15);
+  assert.equal(parma.venues.filter((v) => v.address === null).length, 6);
   const by = (n: string) => parma.venues.find((v) => v.name === n)!;
   assert.equal(by("Fuori Orario").members_only && by("Fuori Orario").outside_city, true);
   assert.equal(by("Bebop").outside_city, true);
@@ -166,11 +166,11 @@ test("/addvenue is registered as a hidden admin command", () => {
 
 // ---- Milano --------------------------------------------------------------------------------------
 const milano = file("milano");
-test("clubs_milano.json is valid: 19 venues, 15 with an address, 4 without; flags as in the brief", () => {
+test("clubs_milano.json is valid: 19 venues, 16 with an address, 3 without; flags as in the brief", () => {
   assert.deepEqual(validateClubFile(milano), []);
   assert.equal(milano.city, "milano");
   assert.equal(milano.venues.length, 19);
-  assert.deepEqual(milano.venues.filter((v) => v.address === null).map((v) => v.name).sort(), ["Apollo", "Hollywood", "Santeria Toscana 31", "Super Club"]);
+  assert.deepEqual(milano.venues.filter((v) => v.address === null).map((v) => v.name).sort(), ["Apollo", "Hollywood", "Super Club"]);
   assert.deepEqual(milano.venues.filter((v) => v.members_only).map((v) => v.name).sort(), ["Arci Bellezza", "Circolo Magnolia", "La Scighera"]);
   assert.deepEqual(milano.venues.filter((v) => v.outside_city).map((v) => v.name), ["Circolo Magnolia"]);
   const kinds = Object.fromEntries(milano.venues.map((v) => [v.name, v.kind_detail]));

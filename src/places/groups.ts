@@ -24,6 +24,12 @@ export const GROUPS: Partial<Record<ActivityId, Group[]>> = {
     { key: "team", emoji: "🏀", label: "Командные игры", kindDetails: ["team"] },
     { key: "yoga", emoji: "🧘", label: "Йога и пилатес", kindDetails: ["yoga_pilates"] },
   ], // kind «facility» (and an unknown kind) lands in «Другое»
+  theater: [
+    { key: "museums", emoji: "🏛", label: "Музеи", kindDetails: ["museum", "university_museum"] },
+    { key: "galleries", emoji: "🖼", label: "Галереи и дворцы", kindDetails: ["gallery", "palace"] },
+    { key: "theatres", emoji: "🎭", label: "Театры", kindDetails: ["theatre"] },
+    { key: "churches", emoji: "⛪", label: "Церкви", kindDetails: ["church"] },
+  ],
   walk: [
     { key: "parks", emoji: "🌳", label: "Парки и сады", kindDetails: ["park"] },
     { key: "routes", emoji: "🚶", label: "Маршруты", kindDetails: ["route"] },

@@ -109,7 +109,7 @@ test("seed: creates rows without inventing anything, merges, is idempotent, and 
   const b = await seedCafes(h.db, file);
   assert.deepEqual([b.created, b.updated, b.unchanged], [0, 0, 30], "second run changes nothing");
   assert.equal((await h.db.query("SELECT count(*)::int n FROM venues WHERE type = 'cafe'")).rows[0].n, 30);
-  assert.equal((await h.db.query("SELECT count(*)::int n FROM venues WHERE type = 'cafe' AND address IS NULL")).rows[0].n, 10);
+  assert.equal((await h.db.query("SELECT count(*)::int n FROM venues WHERE type = 'cafe' AND address IS NULL")).rows[0].n, 6);
 });
 
 test("cards: a missing address or website is not printed (no «None», no empty line)", () => {
@@ -322,7 +322,7 @@ test("data/cafes_milano.json: 43 valid venues, nothing invented, one row per bra
   assert.equal(MILANO.venues.length, 43);
   assert.ok(MILANO.venues.every((v) => v.price_tier === null && v.source_note === "web research 2026-12-19"));
   assert.equal(MILANO.venues.find((v) => v.name === "Nik's & Co")!.website, "https://www.niksandco.it/milano/");
-  assert.equal(MILANO.venues.filter((v) => v.address === null).length, 13);
+  assert.equal(MILANO.venues.filter((v) => v.address === null).length, 11);
   const cafezal = MILANO.venues.filter((v) => v.name.startsWith("Cafezal"));
   assert.equal(cafezal.length, 3);
   assert.equal(new Set(cafezal.map((v) => v.address)).size, 3, "the three Cafezal branches are three rows");
@@ -332,13 +332,13 @@ test("data/cafes_milano.json: 43 valid venues, nothing invented, one row per bra
 
 test("per-city loading: every data/cafes_<city>.json is found, validated first, and seeded into its own city", { skip }, async () => {
   await reset();
-  assert.deepEqual(loadCafeFiles(DATA).map((f) => f.city), ["milano", "parma"]);
+  assert.deepEqual(loadCafeFiles(DATA).map((f) => f.city), ["bologna", "milano", "parma"]);
   const r = await seedAllCafes(h.db, DATA);
-  assert.deepEqual(Object.fromEntries(Object.entries(r).map(([c, x]) => [c, [x.total, x.created]])), { milano: [43, 43], parma: [30, 30] });
+  assert.deepEqual(Object.fromEntries(Object.entries(r).map(([c, x]) => [c, [x.total, x.created]])), { bologna: [25, 25], milano: [43, 43], parma: [30, 30] });
   const per = (await h.db.query("SELECT city, count(*)::int n FROM venues WHERE type = 'cafe' GROUP BY city ORDER BY city")).rows;
-  assert.deepEqual(per.map((x: any) => [x.city, x.n]), [["milano", 43], ["parma", 30]]);
+  assert.deepEqual(per.map((x: any) => [x.city, x.n]), [["bologna", 25], ["milano", 43], ["parma", 30]]);
   const again = await seedAllCafes(h.db, DATA);
-  assert.deepEqual(Object.values(again).map((x) => [x.created, x.updated, x.unchanged]), [[0, 0, 43], [0, 0, 30]], "idempotent");
+  assert.deepEqual(Object.values(again).map((x) => [x.created, x.updated, x.unchanged]), [[0, 0, 25], [0, 0, 43], [0, 0, 30]], "idempotent");
   // the same name in another city is a different venue; Parma is untouched by the Milan file
   await h.db.query("INSERT INTO venues (city, name, type, address, kind_detail) VALUES ('parma', 'Berberè', 'cafe', 'Via Parma 1', 'pizzeria')");
   const third = await seedAllCafes(h.db, DATA);
