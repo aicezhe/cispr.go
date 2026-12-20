@@ -263,6 +263,12 @@ export async function setAuthorFlag(db: Queryable, telegramId: number, flag: "tr
   return { changed: before[flag] !== value, rejectedPending };
 }
 
+/** Recently approved suggestions (published events and accepted places), newest first: the admin can still hide them. */
+export async function approvedSuggestions(q: Queryable, limit = 10): Promise<{ rows: CardRow[]; total: number }> {
+  const rows = (await q.query(`${CARD_SQL} WHERE e.status = 'ok' AND e.submitted_by_telegram_id IS NOT NULL ORDER BY e.updated_at DESC LIMIT $1`, [limit])).rows;
+  const total = (await q.query("SELECT count(*)::int AS n FROM events WHERE status = 'ok' AND submitted_by_telegram_id IS NOT NULL")).rows[0].n;
+  return { rows, total };
+}
 export async function pendingEvents(q: Queryable, limit = 10): Promise<{ rows: CardRow[]; total: number }> {
   const rows = (await q.query(`${CARD_SQL} WHERE e.status = 'needs_review' AND e.submitted_by_telegram_id IS NOT NULL ORDER BY e.submitted_at LIMIT $1`, [limit])).rows;
   const total = (await q.query("SELECT count(*)::int AS n FROM events WHERE status = 'needs_review' AND submitted_by_telegram_id IS NOT NULL")).rows[0].n;

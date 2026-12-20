@@ -286,6 +286,26 @@ test("reject asks for a reason; the reason text is passed to the author; skip wo
   assert.equal((await h.db.query("SELECT status, moderation_note FROM events WHERE id = $1", [r2.id])).rows[0].status, "rejected");
 });
 
+test("/suggested: pending ones with «Одобрить/Отклонить», approved ones with «Скрыть»; admin only", { skip }, async () => {
+  await reset();
+  const tg = fakeTg();
+  const a = await submit(tg, 1);
+  const ctx = { db: h.db, env: ENV, f: tg.f, now: NOW };
+  tg.calls.length = 0;
+  await handleUpdate(msg(2, "/suggested") as any, ctx);
+  assert.ok(!tg.calls.some((c) => /Festa di Natale/.test(JSON.stringify(c.body))), "a stranger sees nothing");
+  await handleUpdate(msg(ADMIN, "/suggested") as any, ctx);
+  const sent = () => tg.calls.filter((c) => c.method === "sendMessage" && /Festa di Natale/.test(c.body.text));
+  assert.equal(sent().length, 1);
+  assert.match(JSON.stringify(sent()[0].body.reply_markup), /um:ok:/);
+  await approveEvent(h.db, (a as any).id);
+  tg.calls.length = 0;
+  await handleUpdate(msg(ADMIN, "/suggested") as any, ctx);
+  assert.equal(sent().length, 1);
+  assert.match(JSON.stringify(sent()[0].body.reply_markup), /um:hide:/);
+  assert.doesNotMatch(JSON.stringify(sent()[0].body.reply_markup), /um:ok:/);
+});
+
 test("admin commands: /pending /trust /untrust /ban /unban work for the admin in private only", { skip }, async () => {
   await reset();
   const tg = fakeTg();

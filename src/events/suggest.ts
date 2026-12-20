@@ -13,7 +13,7 @@ import { previewHtml } from "./placePreview.ts";
 import { validateSubmission } from "./submitValidate.ts";
 import { CITIES, type City, type Env } from "./types.ts";
 import {
-  approveEvent, cancelOwn, dm, getAuthor, hideButtons, loadCard, myEvents, pendingEvents, priceText, rejectEvent, reviewButtons, setAuthorFlag, cardText,
+  approveEvent, approvedSuggestions, cancelOwn, dm, getAuthor, hideButtons, loadCard, myEvents, pendingEvents, priceText, rejectEvent, reviewButtons, setAuthorFlag, cardText,
   type Ctx as UCtx,
 } from "./userEvents.ts";
 
@@ -266,7 +266,7 @@ export async function adminEditField(db: Db, id: string, field: string, value: s
 }
 
 // ---------------------------------------------------------------- admin commands: /pending /trust /untrust /ban /unban
-export const USER_ADMIN_COMMANDS = ["/pending", "/trust", "/untrust", "/ban", "/unban"] as const;
+export const USER_ADMIN_COMMANDS = ["/pending", "/suggested", "/trust", "/untrust", "/ban", "/unban"] as const;
 
 export async function handleUserAdminCommand(cmd: string, text: string, chat: number, c: Ctx): Promise<void> {
   const say = (t: string, b?: Button[][]) => sendMessage(chat, t, b, c.env, c.f);
@@ -275,6 +275,18 @@ export async function handleUserAdminCommand(cmd: string, text: string, chat: nu
     if (!rows.length) return void (await say("Нет событий на проверке."));
     await say(`На проверке: ${total}${total > rows.length ? ` (показаны ${rows.length})` : ""}`);
     for (const r of rows) await say(cardText(r), reviewButtons(r.id));
+    return;
+  }
+  if (cmd === "/suggested") {
+    // everything members suggested: first what waits for a decision, then what is already published (each with its own button)
+    const wait = await pendingEvents(c.db);
+    const done = await approvedSuggestions(c.db);
+    if (!wait.rows.length && !done.rows.length) return void (await say("Предложений от участников пока нет."));
+    await say(`📋 Предложенное участниками\nНа проверке: ${wait.total}${wait.total > wait.rows.length ? ` (показаны ${wait.rows.length})` : ""}\nПринято: ${done.total}${done.total > done.rows.length ? ` (показаны последние ${done.rows.length})` : ""}`);
+    if (wait.rows.length) await say("🕓 На проверке: «Одобрить» или «Отклонить»");
+    for (const r of wait.rows) await say(cardText(r), reviewButtons(r.id));
+    if (done.rows.length) await say("✅ Принято: «Скрыть» убирает из афиши или списка мест");
+    for (const r of done.rows) await say(cardText(r), hideButtons(r.id));
     return;
   }
   const arg = text.split(/\s+/)[1] ?? "";

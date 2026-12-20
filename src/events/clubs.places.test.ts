@@ -54,8 +54,11 @@ test("Клубы Болоньи: groups under the answer («событий не�
   assert.deepEqual(b.labels().slice(0, 5), ["🪩 Дискотеки · 8", "🎸 Живая музыка · 6", "🎟 Клубы Arci · 3", "🔊 Техно · 2", "Все · 19"]);
   await b.press("f:g:disco");
   assert.match(b.text(), /Клубы · Болонья<\/b> · 🪩 Дискотеки \(1\/2\)/);
-  assert.equal((b.text().match(/\n\n🪩 <b>/g) ?? []).length, 5);
-  assert.match(b.text(), /🗺 <a href="https:\/\/www\.google\.com\/maps\/search/);
+  assert.equal((b.text().match(/\n\n<b>/g) ?? []).length, 5);
+  assert.match(b.text(), /<a href="https:\/\/www\.google\.com\/maps\/search[^"]*">Карта<\/a>/);
+  assert.doesNotMatch(b.text(), /<code>|[0-9a-f]{8}\n/, "no ids in the list");
+  assert.ok(!b.text().split("\n").slice(1).join("\n").includes("🪩"), "the emoji is only in the heading line, not on every card");
+  assert.doesNotMatch(b.text(), /📍|🗺|👥/);
   await b.press("f:g:gb");
   assert.match(b.text(), /Мест: 19/);
 });

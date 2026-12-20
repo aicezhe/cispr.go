@@ -12,7 +12,7 @@ import { CINEMA_KIND_LABEL } from "../events/cinemas.ts";
 import { BG_KIND_LABEL, BG_NOT_PLAY } from "../events/boardgames.ts";
 import { SPORT_KIND_LABEL } from "../events/sports.ts";
 import { WALK_KIND_LABEL } from "../events/walks.ts";
-import { CITY_NOMINATIVE, clubCard, esc } from "../events/format.ts";
+import { CITY_NOMINATIVE, MEMBERS_ONLY_LABEL, OUTSIDE_CITY_LABEL, esc } from "../events/format.ts";
 import type { Button } from "../events/tg.ts";
 import type { ActivityId } from "../events/typeMap.ts";
 import type { City, Env } from "../events/types.ts";
@@ -74,7 +74,12 @@ export const PLACE_TYPES: Partial<Record<ActivityId, PlaceType>> = {
 
 PLACE_TYPES.club = {
   venueType: "club", emoji: "🪩", kinds: CLUB_KIND_LABEL, button: "🪩 Клубы", title: "Клубы", adminTitle: "Клубы", back: "‹ К афише", extra: ["outside_city", "members_only"],
-  card: (p, city) => lines(clubCard({ ...p, kind_label: p.kind_detail ? CLUB_KIND_LABEL[p.kind_detail as keyof typeof CLUB_KIND_LABEL] ?? null : null }), mapLine(p, city), p.suggested_by && "👥 от участников"),
+  // a plain card: no id, no emoji (the emoji is in the heading only)
+  card: (p, city) => {
+    const kind = p.kind_detail ? CLUB_KIND_LABEL[p.kind_detail as keyof typeof CLUB_KIND_LABEL] ?? null : null;
+    const tags = [kind, p.members_only ? MEMBERS_ONLY_LABEL : "", p.outside_city ? OUTSIDE_CITY_LABEL : ""].filter(Boolean).join(" · ");
+    return lines(`<b>${esc(p.name)}</b>`, tags && esc(tags), p.address && esc(p.address), siteLine(p.website), `<a href="${esc(mapUrl(p, city)).replace(/"/g, "&quot;")}">Карта</a>`, p.suggested_by && "от участников");
+  },
 };
 
 PLACE_TYPES.walk = {

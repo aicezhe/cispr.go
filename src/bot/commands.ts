@@ -26,6 +26,7 @@ export const COMMANDS: CommandDef[] = [
   { name: "venues", description: "Площадки и выставки (админ)", kind: "admin" },
   { name: "venue", description: "Одна площадка по id или названию (админ)", kind: "admin" },
   { name: "pending", description: "События от участников на проверке (админ)", kind: "admin" },
+  { name: "suggested", description: "Все предложения участников: одобрить, скрыть (админ)", kind: "admin" },
   { name: "trust", description: "Сделать автора доверенным: /trust id (админ)", kind: "admin" },
   { name: "untrust", description: "Снять доверие: /untrust id (админ)", kind: "admin" },
   { name: "ban", description: "Забанить автора: /ban id (админ)", kind: "admin" },
