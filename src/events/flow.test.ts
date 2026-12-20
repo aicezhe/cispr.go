@@ -82,7 +82,7 @@ test("full path: city -> day -> type -> result, all in one edited message", { sk
   const mid = b.carrier()!;
   await b.press("f:c:parma");
   assert.match(b.text(), /Парма\. Какой день\?/);
-  assert.deepEqual(b.labels(), ["Сегодня", "Завтра", "Выходные", "На неделю", "Выбрать дату", "‹ Другой город"]);
+  assert.deepEqual(b.labels(), ["Сегодня", "Завтра", "На неделю", "Задать дату", "‹ Другой город"]);
   await b.press("f:d:today");
   assert.match(b.text(), /Что ищем\?/);
   assert.deepEqual(b.labels().slice(0, 4), ["Все", "Кафе", "Театр и музеи", "Прогулка"]);

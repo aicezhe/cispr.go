@@ -85,8 +85,7 @@ export function screenFor(st: FlowState, pref: City | null, today: string): { vi
       text: `${CITY_NOMINATIVE[st.city]}. Какой день?`,
       buttons: [
         [{ text: "Сегодня", callback_data: "f:d:today" }, { text: "Завтра", callback_data: "f:d:tomorrow" }],
-        [{ text: "Выходные", callback_data: "f:d:weekend" }, { text: "На неделю", callback_data: "f:d:week" }],
-        [{ text: "Выбрать дату", callback_data: "f:d:cal" }],
+        [{ text: "На неделю", callback_data: "f:d:week" }, { text: "Задать дату", callback_data: "f:d:cal" }],
         back("c", "‹ Другой город"),
       ],
     };
