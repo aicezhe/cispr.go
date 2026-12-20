@@ -64,6 +64,14 @@ export default function Create() {
   const placeOk = placeName.length > 1; // the server needs a place to create a meetup (see report)
   const canNext = (step === 0 && !!activity) || (step === 1 && placeOk && inFuture) || step === 2;
   const last = step === TITLES.length - 1;
+  // Why «Далее» is disabled, in words (a silently dead button looks like a bug)
+  const missing =
+    step === 0 && !activity ? "Выберите, чем займёмся."
+    : step === 1 && !placeOk ? "Укажите место встречи (минимум 2 символа)."
+    : step === 1 && !day ? "Выберите дату."
+    : step === 1 && !time ? "Укажите время."
+    : step === 1 && !inFuture ? "Выберите время в будущем: не раньше чем через 5 минут."
+    : "";
 
   const goBackStep = useCallback(() => {
     setDir("back");
@@ -250,6 +258,7 @@ export default function Create() {
       />
 
       <div className="sticky bottom-0 bg-page px-5 pb-6 pt-3">
+        {missing && <p className="mb-2 text-center text-xs text-gold" role="status">{missing}</p>}
         <Button onClick={next} disabled={!canNext} busy={busy}>
           {last ? "Опубликовать" : "Далее"} {!last && <Icon name="arrow" size={18} />}
         </Button>
